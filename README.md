@@ -93,7 +93,8 @@ Not sure? Start with **Advanced**: it does everything the Standard notebook does
 
 | Problem | What to do |
 |:--|:--|
-| **CUDA out of memory** | Lower *Max MSA sequences* (for example 256), use 1 sample, or switch to an L4 or A100 runtime. |
+| **No GPU runtime connected** | Every cell checks for a GPU first and stops without one, before installing anything: *Runtime > Change runtime type > T4 GPU*, then run the notebook again from the first cell. |
+| **Out of memory** (GPU out of memory, process killed, or "structure prediction failed") | Jobs of 1,000 residues or more rarely fit a Colab GPU, even an A100: predict the chains or domains that matter. For smaller jobs, use 1 sample or an L4 or A100 runtime. |
 | **MSA server failed or timed out** | Try again later, upload an `.a3m` file, or choose single-sequence mode. |
 | **Invalid SMILES or unknown CCD code** | The form checks both while you type; fix the entry it marks. |
 | **A template cannot be read** | Use the template's `.cif` file, or a `.pdb` file with SEQRES records (files written by Boltz itself have none). The form warns about this when you upload. |
@@ -214,4 +215,4 @@ Released under the [MIT License](LICENSE).
 
 ---
 
-**Version:** 2.1.3 · [Changelog](releases/CHANGELOG.md)
+**Version:** 2.1.4 · [Changelog](releases/CHANGELOG.md)

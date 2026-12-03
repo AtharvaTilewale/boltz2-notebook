@@ -1,5 +1,35 @@
 # Changelog
 
+## v2.1.4
+
+The Cell 1 default tag is `v2.1.4`; `v2.1.3` stays available through the `NOTEBOOK_VERSION` field.
+
+### Fixed
+- Failed runs were often reported as "MSA generation via the ColabFold server failed" when something else had gone wrong: the check
+  matched the server address that Boltz prints at the start of every run. It now matches error messages only.
+- Without a GPU runtime the notebook installed everything and only failed once a job ran.
+- The MSA server was not requested when one protein chain was set to MSA None and another to Auto, and Boltz stopped.
+- The MSA cache could file an MSA under the wrong sequence when a chain had MSA None, a ligand came first, or two chains shared a
+  sequence. MSAs are now matched by the entity number Boltz gives them.
+- The form accepted inputs that Boltz rejects once the job has started: a bond to an atom the residue does not have, residue numbers
+  beyond the chain or given as text, a residue number on a ligand chain, uploaded and server MSAs in the same job, copies of one
+  sequence with different MSA settings, and seeds above 4294967295.
+- The warning that a `.pdb` template without SEQRES records cannot be read now appears only with boltz 2.2.1 (Python 3.12 runtimes);
+  boltz-community reads such files.
+- Usage reports masked log prefixes such as `I0000` as if they were a SMILES.
+- The README's out-of-memory advice.
+
+### Added
+- A GPU check at the start of every cell of the Advanced, Standard and Batch notebooks. Without a GPU runtime a cell stops before doing
+  anything (the first cell installs nothing), says how to connect a GPU runtime, and stops "Run all". The run cell and the batch keep
+  their own check.
+- The failure diagnosis names more causes: no GPU, a prediction that failed for lack of GPU memory, a process killed for lack of RAM,
+  a bond to a missing atom, text where a residue number belongs, an unknown ligand atom, MSA settings Boltz rejects, a seed out of
+  range, an affinity ligand over 128 atoms, a ligand conformer RDKit cannot build, CUDA library errors and a template file without a
+  model.
+- Memory warnings in the form and the run cell for very large jobs (1,000 residues or more) and for large jobs with a ligand on a T4.
+- A warning for an uploaded `.a3m` whose first sequence is not the chain, or that holds characters Boltz cannot read.
+
 ## v2.1.3
 
 Fixes. The Cell 1 default tag is `v2.1.3`; `v2.1.2` stays available through the `NOTEBOOK_VERSION` field.

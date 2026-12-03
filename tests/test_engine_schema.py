@@ -17,9 +17,14 @@ pytestmark = pytest.mark.skipif(not MOLS.exists(), reason="Boltz CCD cache not a
 
 
 def _parse(doc):
+    import inspect
+
     from boltz.data.parse.schema import parse_boltz_schema
     text = dump_yaml(doc)
-    return parse_boltz_schema("t", yaml.safe_load(text), ccd={}, mol_dir=MOLS, boltz_2=True)
+    # boltz 2.2.1 takes the record name, boltz-community 2.10 the input file's path (it names the record after path.stem)
+    first = next(iter(inspect.signature(parse_boltz_schema).parameters))
+    where = Path("t.yaml").resolve() if first == "path" else "t"
+    return parse_boltz_schema(where, yaml.safe_load(text), ccd={}, mol_dir=MOLS, boltz_2=True)
 
 
 def test_protein_ligand_affinity():
@@ -97,11 +102,16 @@ def test_pdb_template_chains_are_named_a1_by_the_engine(tmp_path):
 
 
 def test_pdb_template_without_seqres_stops_the_engine(tmp_path):
-    """The other reason: without SEQRES the engine fails with an IndexError, which is what the builder warns about."""
+    """The other reason: without SEQRES boltz 2.2.1 fails with an IndexError, which is what the builder warns about; boltz-community reads it."""
     template = tmp_path / "template.pdb"
     _template_pdb(template)
     template.write_text("\n".join(line for line in template.read_text().splitlines() if not line.startswith("SEQRES")) + "\n")
     payload = {"sequences": [{"type": "protein", "data": {"id": ["A"], "sequence": "MKTAYI", "msa": "empty"}}], "constraints": {}, "properties": {},
                "templates": [{"path": str(template), "chain_id": ["A"]}]}
-    with pytest.raises(IndexError):
-        _parse(build_yaml(payload))
+    from boltz2nb.install import engine_version
+    if (engine_version() or "").startswith("boltz-community"):
+        assert _parse(build_yaml(payload)).templates            # boltz-community 2.10 reads it; the builder does not warn there
+        assert not any("SEQRES" in w for w in build_yaml(payload).get("_warnings", []))
+    else:
+        with pytest.raises(IndexError):
+            _parse(build_yaml(payload))

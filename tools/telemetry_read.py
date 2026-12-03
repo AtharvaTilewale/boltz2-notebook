@@ -5,7 +5,8 @@ Export the Google Sheet that the receiver writes to as CSV (File > Download > CS
 
     python tools/telemetry_read.py --key ~/.boltz2nb/telemetry_private.key reports.csv [--jsonl reports.jsonl]
 
-Rows that cannot be opened with your key (junk posted to the public URL) are counted and skipped.
+Rows that cannot be opened with your key (junk posted to the public URL) are counted and skipped. Times are shown in IST (the reports
+themselves carry UTC).
 """
 from __future__ import annotations
 
@@ -14,7 +15,10 @@ import collections
 import csv
 import json
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+IST = timezone(timedelta(hours=5, minutes=30), "IST")        # India has one fixed offset, no daylight saving
 
 PREFIX = "sealed:"
 
@@ -36,12 +40,23 @@ def open_sealed(token: str, private_key_b64: str) -> bytes:
     return SealedBox(PrivateKey(base64.b64decode(private_key_b64))).decrypt(base64.b64decode(token))
 
 
+def to_ist(ts: str) -> str:
+    """A report's UTC time ('2026-12-01T20:00:00Z') as IST ('2026-12-02T01:30:00+05:30'); anything else is returned unchanged."""
+    try:
+        return datetime.strptime(str(ts), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone(IST).isoformat()
+    except ValueError:
+        return ts
+
+
 def open_reports(values: list[str], private_key_b64: str) -> tuple[list[dict], int]:
     reports, skipped = [], 0
     for value in values:
         try:
             token = value.strip()
-            reports.append(json.loads(open_sealed(token[len(PREFIX):] if token.startswith(PREFIX) else token, private_key_b64)))
+            report = json.loads(open_sealed(token[len(PREFIX):] if token.startswith(PREFIX) else token, private_key_b64))
+            if "ts" in report:
+                report["ts"] = to_ist(report["ts"])
+            reports.append(report)
         except Exception:  # noqa: BLE001
             skipped += 1
     return reports, skipped
@@ -55,7 +70,7 @@ def summary(reports: list[dict]) -> str:
         lines.append("failed jobs by likely cause:")
         lines += [f"  {n:5d}  {cause}" for cause, n in collections.Counter(r.get("likely_cause") for r in failed).most_common()]
     days = collections.Counter(str(r.get("ts", ""))[:10] for r in reports)
-    lines.append("reports per day: " + ", ".join(f"{d} {n}" for d, n in sorted(days.items())[-7:]))
+    lines.append("reports per day (IST): " + ", ".join(f"{d} {n}" for d, n in sorted(days.items())[-7:]))
     return "\n".join(lines)
 
 

@@ -46,6 +46,7 @@ RANGES = {
     "num_subsampled_msa": (1, 16384),
     "max_parallel_samples": (1, 25),
     "num_workers": (0, 32),
+    "seed": (0, 2**32 - 1),          # numpy's limit; a larger seed stops Boltz before it starts
 }
 PAIRING_STRATEGIES = ("greedy", "complete")
 OUTPUT_FORMATS = ("pdb", "mmcif")

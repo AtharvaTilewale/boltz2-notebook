@@ -858,7 +858,7 @@ function validateRun(strict) {
     else { el.removeAttribute('aria-invalid'); }
   });
   var sd = R('seed');
-  if (sd.value !== '' && !(Number(sd.value) >= 0 && Math.floor(Number(sd.value)) === Number(sd.value))) { problems.push({ step: 3, msg: 'The random seed must be a whole number of 0 or more.', el: sd }); }
+  if (sd.value !== '' && !(Number(sd.value) >= 0 && Number(sd.value) <= 4294967295 && Math.floor(Number(sd.value)) === Number(sd.value))) { problems.push({ step: 3, msg: 'The random seed must be a whole number from 0 to 4294967295.', el: sd }); }
   state.runIssues = problems;
   return problems;
 }

@@ -22,9 +22,10 @@ from . import __version__
 from .analysis import load_job
 from .diagnostics import diagnose_failure
 from .paths import find_predictions_dir
+from .resources import current_gpu, memory_warnings
 from .run_params import DEFAULTS, apply_profile
 from .runner import build_boltz_cmd, capture_run_context, run_boltz
-from .yaml_builder import SpecError, build_yaml, dump_yaml, pop_warnings, simple_spec, yaml_has_explicit_msa
+from .yaml_builder import SpecError, build_yaml, dump_yaml, needs_msa_server, pop_warnings, simple_spec
 
 WORK_ROOT = Path(os.environ.get("BOLTZ2NB_BATCH_ROOT", "/content/boltz_batch"))
 SUBDIRS = ("inputs", "uploads", "manifests", "jobs", "yaml_jobs", "summaries", "exports", "logs")
@@ -335,8 +336,8 @@ def preflight_manifest(manifest_path: str, run_params: dict[str, Any] | None = N
             doc = {}
         n_res = sum(len(s[k].get("sequence", "")) * len(s[k].get("id", []) if isinstance(s[k].get("id"), list) else [1])
                     for s in doc.get("sequences", []) for k in s if k in ("protein", "dna", "rna"))
-        if n_res > 1500:
-            warn.append(f"{n_res} polymer residues: likely to exceed T4 memory; use fast profile or a larger GPU.")
+        has_ligand = any("ligand" in s for s in doc.get("sequences", []) or [])
+        warn.extend(memory_warnings(n_res, has_ligand, current_gpu()))
         if run_params.get("diffusion_samples", 1) > 1 and n_res > 800:
             warn.append("Multiple diffusion samples on a large complex - consider max_parallel_samples=1.")
         if str(row.get("msa_mode", "")).lower() == "none":
@@ -416,7 +417,7 @@ def run_single_job(job: dict[str, Any], run_params: dict[str, Any], on_line=None
     write_json(job_dir / "status.json", status)
     yaml_path = Path(job["yaml_path"])
     msa_mode = str(job.get("msa_mode", "server") or "server").lower()
-    use_server = (msa_mode != "none") and not yaml_has_explicit_msa(yaml_path.read_text())
+    use_server = (msa_mode != "none") and needs_msa_server(yaml_path.read_text())
     run_params = normalize_run_params(run_params)
     cmd = build_boltz_cmd(yaml_path, out_dir, run_params, use_msa_server=use_server)
     status["command"] = " ".join(cmd)
@@ -429,7 +430,7 @@ def run_single_job(job: dict[str, Any], run_params: dict[str, Any], on_line=None
         status.update(_collect_metrics(out_dir))
     else:
         status["status"] = "FAILED"
-        status["diagnostic"] = diagnose_failure(Path(res["log_path"]).read_text())
+        status["diagnostic"] = diagnose_failure(Path(res["log_path"]).read_text(), return_code=res["return_code"])
     write_json(job_dir / "status.json", status)
     return status
 
@@ -437,6 +438,10 @@ def run_single_job(job: dict[str, Any], run_params: dict[str, Any], on_line=None
 def run_manifest(manifest_path: str, run_params: dict[str, Any] | None = None, max_jobs: int | None = None,
                  verbose: bool = True, on_line=None) -> pd.DataFrame:
     run_params = normalize_run_params(run_params or {})
+    from .runner import gpu_problem
+    no_gpu = gpu_problem(run_params)
+    if no_gpu:
+        raise RuntimeError(no_gpu + " No job was started.")
     capture_batch_context(run_params)
     df = update_manifest_status(manifest_path)
     skip_completed = bool(run_params.get("skip_completed", True))

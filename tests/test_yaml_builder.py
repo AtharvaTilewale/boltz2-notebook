@@ -93,13 +93,13 @@ def test_modifications_cyclic_msa():
 def test_constraints_and_templates(tmp_path):
     p = payload()
     p["constraints"] = {
-        "bonds": [{"chain1": "a", "res1": 3, "atom1": "SG", "chain2": "B", "res2": 1, "atom2": "C1"}],
+        "bonds": [{"chain1": "a", "res1": 3, "atom1": "OG1", "chain2": "B", "res2": 1, "atom2": "C1"}],   # residue 3 is a threonine
         "pockets": [{"binder": "B", "contacts": [{"chain": "A", "ref": "2"}, {"chain": "A", "ref": "5"}], "max_distance": "6", "force": True}],
         "contacts": [{"chain1": "A", "ref1": "1", "chain2": "B", "ref2": "C1", "max_distance": "", "force": False}]}
     p["templates"] = [{"path": "/tmp/t.cif", "chain_id": ["a"], "template_id": ["x"], "force": True, "threshold": "0.5"}]
     doc = build_yaml(p)
     c = doc["constraints"]
-    assert c[0] == {"bond": {"atom1": ["A", 3, "SG"], "atom2": ["B", 1, "C1"]}}
+    assert c[0] == {"bond": {"atom1": ["A", 3, "OG1"], "atom2": ["B", 1, "C1"]}}
     assert c[1]["pocket"] == {"binder": "B", "contacts": [["A", 2], ["A", 5]], "max_distance": 6.0, "force": True}
     assert c[2]["contact"] == {"token1": ["A", 1], "token2": ["B", "C1"]}
     assert doc["templates"] == [{"cif": "/tmp/t.cif", "chain_id": "A", "template_id": "x", "force": True, "threshold": 0.5}]
@@ -154,11 +154,17 @@ def _template_payload(path, template_id=None):
     return payload
 
 
-def test_template_warnings_for_the_inputs_the_engine_rejects(tmp_path):
+@pytest.mark.parametrize("engine", ["boltz 2.2.1", "boltz-community 2.10.12"])
+def test_template_warnings_for_the_inputs_the_engine_rejects(tmp_path, monkeypatch, engine):
+    from boltz2nb import install
     from boltz2nb.yaml_builder import pop_warnings
+    monkeypatch.setattr(install, "engine_version", lambda: engine)
     boltz_pdb = tmp_path / "pred.pdb"; boltz_pdb.write_text(PDB_BOLTZ_STYLE)
     warnings = pop_warnings(build_yaml(_template_payload(boltz_pdb)))
-    assert len(warnings) == 2 and "no SEQRES" in warnings[0] and ".cif" in warnings[0] and "LIG" in warnings[1]
+    if engine.startswith("boltz-community"):                 # boltz-community 2.10 reads a .pdb template without SEQRES records
+        assert len(warnings) == 1 and "LIG" in warnings[0]
+    else:
+        assert len(warnings) == 2 and "no SEQRES" in warnings[0] and ".cif" in warnings[0] and "LIG" in warnings[1]
     boltz_cif = tmp_path / "pred.cif"; boltz_cif.write_text(CIF_BOLTZ_STYLE)
     warnings = pop_warnings(build_yaml(_template_payload(boltz_cif)))
     assert len(warnings) == 1 and "LIG1" in warnings[0] and "protein-only" in warnings[0]

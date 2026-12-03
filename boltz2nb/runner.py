@@ -16,7 +16,7 @@ from typing import Any
 from . import __version__
 from .install import engine_version
 from .run_params import DEFAULTS
-from .yaml_builder import yaml_has_explicit_msa
+from .yaml_builder import needs_msa_server
 
 MSA_SERVER_URL = "https://api.colabfold.com"
 
@@ -28,7 +28,7 @@ def build_boltz_cmd(yaml_path: Path | str, out_dir: Path | str, params: dict[str
     p.update(params)
     yaml_path, out_dir = Path(yaml_path), Path(out_dir)
     if use_msa_server is None:
-        use_msa_server = not yaml_has_explicit_msa(yaml_path.read_text())
+        use_msa_server = needs_msa_server(yaml_path.read_text())
     cmd = [executable, "predict", str(yaml_path), "--out_dir", str(out_dir),
            "--recycling_steps", str(int(p["recycling_steps"])),
            "--sampling_steps", str(int(p["sampling_steps"])),
@@ -55,6 +55,22 @@ def build_boltz_cmd(yaml_path: Path | str, out_dir: Path | str, params: dict[str
     if p.get("override"):
         cmd += ["--override"]
     return cmd
+
+
+def has_gpu() -> bool:
+    """True when torch sees a CUDA GPU. BOLTZ2NB_ASSUME_GPU=1 skips the check (the test suite's stand-in engine runs anywhere)."""
+    if os.environ.get("BOLTZ2NB_ASSUME_GPU") == "1":
+        return True
+    return bool(gpu_info().get("cuda_available"))
+
+
+def gpu_problem(params: dict[str, Any]) -> str | None:
+    """Why a job must not start: it asks for a GPU (the default) and the runtime has none. None when it can start.
+    Without this check Boltz first fetches the MSA and only then stops with 'No supported gpu backend found!'."""
+    if str(params.get("accelerator") or "gpu").lower() != "gpu" or has_gpu():
+        return None
+    from .diagnostics import NO_GPU_CAUSE, NO_GPU_FIX
+    return f"{NO_GPU_CAUSE} {NO_GPU_FIX}"
 
 
 def gpu_info() -> dict[str, Any]:

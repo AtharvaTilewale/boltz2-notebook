@@ -16,7 +16,7 @@ The web app and the sheet only ever hold ciphertext; **the private key never lea
    The tool refuses to write a key inside a git working tree and never overwrites an existing one.
 2. **Create the receiver:** make a new Google Sheet (it is the only place the data lives; keep it private), then *Extensions > Apps Script*, paste
    [`telemetry/receiver.gs`](../telemetry/receiver.gs) and *Deploy > New deployment > Web app* with **Execute as: Me** and **Who has access: Anyone**
-   (the notebooks post without signing in). Copy the web app URL. The script appends `received_utc`, the format version and the sealed report to a `reports` sheet,
+   (the notebooks post without signing in). Copy the web app URL. The script appends `received_utc` (UTC; `tools/telemetry_read.py` shows report times in IST), the format version and the sealed report to a `reports` sheet,
    rejects anything that is not a short base64 string, and cannot read what it stores. It does not see the sender's address.
 3. **Put the two public values into [`boltz2nb/telemetry_config.py`](../boltz2nb/telemetry_config.py):** `ENDPOINT` (the web app URL) and `PUBLIC_KEY` (printed in step 1).
    Check with `python -c "from boltz2nb import telemetry; print(telemetry.configured())"`, run the tests, and release a new version: the notebooks fetch the

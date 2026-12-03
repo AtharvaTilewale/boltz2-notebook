@@ -44,11 +44,12 @@ from boltz2nb.diagnostics import diagnose_failure
 from boltz2nb.install import engine_version
 from boltz2nb.paths import base_dir, find_predictions_dir
 from boltz2nb.report import structure_text
+from boltz2nb.resources import current_gpu, memory_warnings
 from boltz2nb.run_params import load_run_params, validate_run_params
-from boltz2nb.runner import build_boltz_cmd, capture_run_context, run_boltz, unique_output_dir, write_json
+from boltz2nb.runner import build_boltz_cmd, capture_run_context, gpu_problem, run_boltz, unique_output_dir, write_json
 from boltz2nb.ui.live import LivePanel, RunState
 from boltz2nb.ui.results import render_result_card
-from boltz2nb.yaml_builder import dump_yaml, yaml_has_explicit_msa
+from boltz2nb.yaml_builder import dump_yaml, needs_msa_server, spec_summary
 
 
 class Color:
@@ -68,6 +69,9 @@ problems = validate_run_params(params)
 if problems:
     raise ValueError("Invalid run parameters:\n  - " + "\n  - ".join(problems))
 job_name = str(params["job_name"])
+_no_gpu = gpu_problem(params)
+if _no_gpu:      # stop here: Boltz would fetch the MSA first and only then fail
+    raise RuntimeError(_no_gpu + " The job was not started.")
 
 # ---- 2. input YAML (re-serialised through the builder's dumper: no shell/sed step) -------
 source_yaml = BASE / "params.yaml"
@@ -98,7 +102,13 @@ if msa_cache_dir:
         print(f"[i] MSA cache: {n}")
 
 # ---- 5. command ---------------------------------------------------------------------------
-use_server = not yaml_has_explicit_msa(job_yaml.read_text())
+use_server = needs_msa_server(job_yaml.read_text())      # per chain: one chain without an MSA of its own needs the server
+try:
+    _info = spec_summary(yaml.safe_load(job_yaml.read_text()))
+    for _w in memory_warnings(_info["polymer_residues"], _info["entities"].get("ligand", 0) > 0, current_gpu()):
+        print(f"{Color.YELLOW}[!] {_w}{Color.RESET}")
+except Exception:  # noqa: BLE001  (a warning must never stop the run)
+    pass
 cmd = build_boltz_cmd(job_yaml, output_dir, params, use_msa_server=use_server)
 run_context = capture_run_context(params, cmd, job_yaml)
 write_json(output_dir / "run_context.json", run_context)
@@ -130,7 +140,7 @@ status = {"job_name": job_name, "output_dir": str(output_dir), "return_code": re
           "runtime_sec": elapsed, "command": cmd}
 if result["return_code"] != 0:
     _log = Path(result["log_path"]).read_text()
-    diag = diagnose_failure(_log)
+    diag = diagnose_failure(_log, return_code=result["return_code"])
     _report_end(False, return_code=result["return_code"], likely_cause=diag["likely_cause"], log_text=_log)
     status.update({"status": "FAILED", **diag})
     write_json(output_dir / "status.json", status)

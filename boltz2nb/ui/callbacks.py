@@ -16,11 +16,10 @@ from typing import Any
 from ..ligand import depict_svg, describe_ccd, describe_smiles
 from ..paths import base_dir, ensure_dirs, upload_dir
 from ..pdb_import import parse_structure_text
+from ..resources import current_gpu, memory_warnings
 from ..run_params import parse_run_params_text, validate_run_params
 from ..yaml_builder import SpecError, build_yaml, dump_yaml, pop_warnings, spec_summary, write_yaml
 from .theme import set_theme
-
-LARGE_COMPLEX_RESIDUES = 1500  # same threshold as the batch preflight
 
 
 def _build(payload: dict[str, Any]) -> dict[str, Any]:
@@ -46,9 +45,7 @@ def _build(payload: dict[str, Any]) -> dict[str, Any]:
                 notes.append(f"Ligand {s['ligand']['id'][0]}: {d['formula']}, MW {d['mol_weight']}, {d['heavy_atoms']} heavy atoms.")
             if d.get("message"):
                 warnings.append(d["message"])
-    if info["polymer_residues"] > LARGE_COMPLEX_RESIDUES:
-        warnings.append(f"{info['polymer_residues']} polymer residues: this is likely to exceed the memory of a T4 GPU. "
-                        "Use the Fast preset or a larger GPU.")
+    warnings.extend(memory_warnings(info["polymer_residues"], info["entities"].get("ligand", 0) > 0, current_gpu()))
     return {"doc": doc, "summary": info, "notes": notes, "warnings": warnings}
 
 

@@ -143,6 +143,118 @@ def build_sequences(raw_sequences: list[dict[str, Any]]) -> list[dict[str, Any]]
     return out
 
 
+def _polymers(sequences: list[dict[str, Any]]) -> dict[str, tuple[str, str, set[int]]]:
+    """chain id -> (entity type, sequence, modified positions) for every protein, DNA and RNA chain."""
+    out: dict[str, tuple[str, str, set[int]]] = {}
+    for s in sequences:
+        (etype, body), = s.items()
+        if etype in POLYMER_TYPES:
+            mods = {int(m["position"]) for m in body.get("modifications", []) or []}
+            for cid in body["id"]:
+                out[cid] = (etype, body["sequence"], mods)
+    return out
+
+
+def _residue_number(value, where: str) -> int:
+    try:
+        n = int(str(value).strip())
+    except ValueError:
+        raise SpecError(f"{where}: '{value}' is not a residue number (1, 2, ...).") from None
+    if n < 1:
+        raise SpecError(f"{where}: residue numbers start at 1 (got {n}).")
+    return n
+
+
+def _check_residue(chain: str, number: int, polymers: dict[str, tuple[str, str, set[int]]], where: str) -> None:
+    etype, seq, _ = polymers[chain]
+    if number > len(seq):
+        raise SpecError(f"{where}: chain {chain} has {len(seq)} residues, so there is no residue {number}.")
+
+
+def _check_bond_atom(chain: str, number: int, atom: str, polymers: dict[str, tuple[str, str, set[int]]], where: str) -> None:
+    """Boltz stops with 'Bond constraint references unknown atom' when the residue at that number lacks the atom; say which residue it is."""
+    from .residue_atoms import LETTER_TO_RESIDUE, REF_ATOMS
+    etype, seq, mods = polymers[chain]
+    _check_residue(chain, number, polymers, where)
+    if number in mods:
+        return                                   # a modified residue: its atoms come from its CCD entry, not checked here
+    name = LETTER_TO_RESIDUE[etype].get(seq[number - 1], "")
+    atoms = REF_ATOMS.get(name)
+    if atoms and atom not in atoms:
+        raise SpecError(f"{where}: residue {number} of chain {chain} is {name} ({seq[number - 1]}), which has no atom '{atom}'. "
+                        f"Its atoms: {', '.join(atoms)}. Residues are numbered from 1 along the sequence.")
+
+
+def _check_token(chain: str, ref, chains: dict[str, str], polymers: dict[str, tuple[str, str, set[int]]], where: str):
+    """A pocket or contact token is a residue number on a protein/DNA/RNA chain and an atom name on a ligand chain (as Boltz reads it)."""
+    if chains[chain] == "ligand":
+        if isinstance(ref, int):
+            raise SpecError(f"{where}: chain {chain} is a ligand, so give one of its atom names (for example C1), not a residue number.")
+        return ref
+    if not isinstance(ref, int):
+        raise SpecError(f"{where}: chain {chain} is a {chains[chain]} chain, so give a residue number (1 to "
+                        f"{len(polymers[chain][1])}), not '{ref}'.")
+    if ref < 1:
+        raise SpecError(f"{where}: residue numbers start at 1 (got {ref}).")
+    _check_residue(chain, ref, polymers, where)
+    return ref
+
+
+def check_msa_settings(sequences: list[dict[str, Any]]) -> None:
+    """The two MSA rules Boltz enforces only after the job has started (and, for uploads, after the MSA server was asked)."""
+    def kind(m):
+        return "server" if m in (None, "") else ("none" if m == "empty" else "upload")
+    prots = [(list(s["protein"]["id"]), s["protein"]["sequence"], s["protein"].get("msa")) for s in sequences if "protein" in s]
+    uploaded = [c for ids, _, m in prots if kind(m) == "upload" for c in ids]
+    server = [c for ids, _, m in prots if kind(m) == "server" for c in ids]
+    if uploaded and server:
+        raise SpecError(f"Boltz cannot mix uploaded and server MSAs in one job: chain(s) {', '.join(uploaded)} use an uploaded MSA and "
+                        f"{', '.join(server)} the server (Auto). Upload an MSA for every protein chain, or set the others to None.")
+    by_sequence: dict[str, list[tuple[list[str], Any]]] = {}
+    for ids, seq, m in prots:
+        by_sequence.setdefault(seq, []).append((ids, m))
+    for items in by_sequence.values():
+        if len({str(m or "") for _, m in items}) > 1:
+            chains_ = ", ".join(c for ids, _ in items for c in ids)
+            raise SpecError(f"Chains {chains_} have the same sequence but different MSA settings, which Boltz does not accept. Choose the same "
+                            "MSA option for each, or enter the sequence once with all its chain IDs (for example A,B).")
+
+
+def msa_file_warnings(path: str, sequence: str, chain: str) -> list[str]:
+    """What a quick look at an uploaded .a3m shows will go wrong: a first sequence that is not the chain, or characters Boltz cannot read."""
+    p = Path(str(path))
+    if p.suffix.lower() != ".a3m" or not p.is_file():
+        return []
+    try:
+        lines = [ln.strip() for ln in p.read_text(errors="replace").splitlines() if ln.strip()]
+    except OSError:
+        return []
+    rows = [ln for ln in lines if not ln.startswith(">") and not ln.startswith("#")]
+    if not rows:
+        return [f"Chain {chain}: the uploaded MSA {p.name} has no sequences."]
+    out = []
+    query = re.sub(r"[a-z.\-]", "", rows[0])
+    if query != sequence:
+        out.append(f"Chain {chain}: the first sequence of {p.name} is not the chain's sequence ({len(query)} vs {len(sequence)} residues); "
+                   "Boltz expects an MSA made for exactly this chain.")
+    bad = sorted({c for r in rows for c in r if not (c.isalpha() or c == "-")})
+    if bad:
+        out.append(f"Chain {chain}: {p.name} contains characters Boltz cannot read ({' '.join(bad)}); use an .a3m with letters and '-' only.")
+    return out
+
+
+def needs_msa_server(yaml_text_or_doc) -> bool:
+    """True when a protein chain has no MSA of its own (no ``msa`` or an empty one): Boltz then needs ``--use_msa_server``.
+    (Asking only whether *some* chain names an MSA left the other chains without one when a chain was set to ``msa: empty``.)"""
+    doc = yaml.safe_load(yaml_text_or_doc) if isinstance(yaml_text_or_doc, str) else yaml_text_or_doc
+    for s in (doc or {}).get("sequences", []) or []:
+        if isinstance(s, dict) and "protein" in s:
+            msa = (s["protein"] or {}).get("msa")
+            if msa is None or str(msa).strip() == "":
+                return True
+    return False
+
+
 def _all_chain_ids(sequences: list[dict[str, Any]]) -> dict[str, str]:
     """Map chain id -> entity type; raises on duplicates."""
     seen: dict[str, str] = {}
@@ -155,19 +267,27 @@ def _all_chain_ids(sequences: list[dict[str, Any]]) -> dict[str, str]:
     return seen
 
 
-def build_constraints(raw: dict[str, Any], chains: dict[str, str]) -> list[dict[str, Any]]:
+def build_constraints(raw: dict[str, Any], chains: dict[str, str],
+                      polymers: dict[str, tuple[str, str, set[int]]] | None = None) -> list[dict[str, Any]]:
     constraints: list[dict[str, Any]] = []
+    polymers = polymers or {}
 
     def check_chain(cid: str, where: str):
         if cid not in chains:
             raise SpecError(f"{where} references unknown chain '{cid}'. Known chains: {sorted(chains)}.")
 
     for b in raw.get("bonds", []) or []:
-        a1 = [str(b.get("chain1", "")).strip().upper(), int(b.get("res1", 1) or 1), str(b.get("atom1", "")).strip()]
-        a2 = [str(b.get("chain2", "")).strip().upper(), int(b.get("res2", 1) or 1), str(b.get("atom2", "")).strip()]
+        a1 = [str(b.get("chain1", "")).strip().upper(), b.get("res1", 1), str(b.get("atom1", "")).strip()]
+        a2 = [str(b.get("chain2", "")).strip().upper(), b.get("res2", 1), str(b.get("atom2", "")).strip()]
         if not (a1[0] and a1[2] and a2[0] and a2[2]):
             continue
-        check_chain(a1[0], "Bond"); check_chain(a2[0], "Bond")
+        for a in (a1, a2):
+            check_chain(a[0], "Bond")
+            a[1] = _residue_number(a[1] if a[1] not in (None, "") else 1, "Bond")
+            if a[0] in polymers:
+                _check_bond_atom(a[0], a[1], a[2], polymers, "Bond")
+            elif a[1] != 1:
+                raise SpecError(f"Bond: chain {a[0]} is a ligand, which Boltz reads as a single residue: use residue 1.")
         constraints.append({"bond": {"atom1": a1, "atom2": a2}})
 
     for p in raw.get("pockets", []) or []:
@@ -177,7 +297,7 @@ def build_constraints(raw: dict[str, Any], chains: dict[str, str]) -> list[dict[
             chain, ref = str(tok.get("chain", "")).strip().upper(), str(tok.get("ref", "")).strip()
             if chain and ref:
                 check_chain(chain, "Pocket contact")
-                contacts.append([chain, _ref(ref)])
+                contacts.append([chain, _check_token(chain, _ref(ref), chains, polymers, "Pocket contact") if polymers else _ref(ref)])
         if not (binder and contacts):
             continue
         check_chain(binder, "Pocket binder")
@@ -194,7 +314,9 @@ def build_constraints(raw: dict[str, Any], chains: dict[str, str]) -> list[dict[
         if not (ch1 and r1 and ch2 and r2):
             continue
         check_chain(ch1, "Contact"); check_chain(ch2, "Contact")
-        d = {"token1": [ch1, _ref(r1)], "token2": [ch2, _ref(r2)]}
+        t1 = _check_token(ch1, _ref(r1), chains, polymers, "Contact") if polymers else _ref(r1)
+        t2 = _check_token(ch2, _ref(r2), chains, polymers, "Contact") if polymers else _ref(r2)
+        d = {"token1": [ch1, t1], "token2": [ch2, t2]}
         if c.get("max_distance") not in (None, "", 0):
             d["max_distance"] = float(c["max_distance"])
         if c.get("force"):
@@ -207,7 +329,8 @@ _BOLTZ_LIGAND = re.compile(r"LIG\d?")        # how Boltz labels a ligand it writ
 
 
 def template_file_warnings(path: str, template_ids: list[str]) -> list[str]:
-    """What a quick look at a template file shows will make Boltz stop (found with boltz 2.2.1; nothing is rejected, the engine decides).
+    """What a quick look at a template file shows will make Boltz stop (nothing is rejected, the engine decides). The missing-SEQRES stop is
+    boltz 2.2.1's (Python 3.12 runtimes); boltz-community 2.10.12 (Python 3.13) reads such a file.
 
     Boltz skips an input it cannot read and exits normally, so without this the first sign would be a finished run without a structure.
     """
@@ -219,8 +342,10 @@ def template_file_warnings(path: str, template_ids: list[str]) -> list[str]:
     except OSError:
         return []
     name, found = file.name, []
+    from .install import engine_version
+    community = (engine_version() or "").startswith("boltz-community")      # boltz-community 2.10 reads a .pdb template without SEQRES
     if file.suffix.lower() == ".pdb":
-        if not any(line.startswith("SEQRES") for line in text.splitlines()):
+        if not community and not any(line.startswith("SEQRES") for line in text.splitlines()):
             found.append(f"Template {name} has no SEQRES records. Boltz reads a .pdb template's sequence from them and stops without them "
                          "(structures written by Boltz have none): use the .cif file instead.")
         if any(re.fullmatch(r"[A-Za-z]", t) for t in template_ids):
@@ -311,8 +436,13 @@ def build_yaml(payload: dict[str, Any]) -> dict[str, Any]:
     if not data["sequences"]:
         raise SpecError("At least one entity is required.")
     chains = _all_chain_ids(data["sequences"])
+    check_msa_settings(data["sequences"])
+    msa_warnings = [w for s in data["sequences"] if "protein" in s and s["protein"].get("msa") not in (None, "", "empty")
+                    for w in msa_file_warnings(s["protein"]["msa"], s["protein"]["sequence"], s["protein"]["id"][0])]
+    if msa_warnings:
+        data.setdefault("_warnings", []).extend(msa_warnings)
 
-    constraints = build_constraints(payload.get("constraints", {}) or {}, chains)
+    constraints = build_constraints(payload.get("constraints", {}) or {}, chains, _polymers(data["sequences"]))
     if constraints:
         data["constraints"] = constraints
     template_warnings: list[str] = []

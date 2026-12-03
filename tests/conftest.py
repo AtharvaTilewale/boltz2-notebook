@@ -128,14 +128,24 @@ if doc.get('properties'):
     shutil.copy(assets / 'pred_data' / 'affinity.json', pred / f'affinity_{{stem}}.json')
 if '--use_msa_server' in args:
     msa = out / f'boltz_results_{{stem}}' / 'msa'; msa.mkdir(parents=True, exist_ok=True)
-    for k, s in enumerate(doc['sequences']):
-        if 'protein' in s:
-            (msa / f'{{stem}}_{{k}}.csv').write_text('key,sequence\\n-1,' + s['protein']['sequence'] + '\\n')
+    groups = {{}}       # like the engine: one entity per distinct (type, sequence), numbered in input order, MSA files only for server chains
+    for s in doc['sequences']:
+        (t, b), = s.items()
+        groups.setdefault((t, str(b.get('sequence', b.get('smiles', b.get('ccd'))))), b)
+    for k, ((t, seq), b) in enumerate(groups.items()):
+        if t == 'protein' and b.get('msa') in (None, ''):
+            (msa / f'{{stem}}_{{k}}.csv').write_text('key,sequence\\n-1,' + seq + '\\n')
 print('Boltz fake run complete'); sys.exit(0)
 """)
     script.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     return script
+
+
+@pytest.fixture(autouse=True)
+def _a_gpu_is_assumed(monkeypatch):
+    """The run cell refuses to start without a GPU; the stand-in engine of the tests needs none. Tests of the check unset this."""
+    monkeypatch.setenv("BOLTZ2NB_ASSUME_GPU", "1")
 
 
 @pytest.fixture(autouse=True)

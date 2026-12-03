@@ -372,7 +372,17 @@ def test_reader_opens_the_exported_sheet_and_skips_junk(opted_in, tmp_path, caps
     assert reader.main(["--key", str(key_file), str(export), "--jsonl", str(tmp_path / "out.jsonl")]) == 0
     out = capsys.readouterr().out
     assert "3 reports" in out and "boltz setup" in out and "GPU ran out of memory." in out and "1 rows could not be opened" in out
-    assert [json.loads(ln)["event"] for ln in (tmp_path / "out.jsonl").read_text().splitlines()] == ["boltz setup", "job failed", "job succeeded"]
+    opened = [json.loads(ln) for ln in (tmp_path / "out.jsonl").read_text().splitlines()]
+    assert [r["event"] for r in opened] == ["boltz setup", "job failed", "job succeeded"]
+    assert all(r["ts"].endswith("+05:30") for r in opened) and "reports per day (IST)" in out      # shown in IST, sent in UTC
+
+
+def test_the_reader_shows_report_times_in_ist():
+    reader = _tool("telemetry_read")
+    assert reader.to_ist("2026-12-01T20:00:00Z") == "2026-12-02T01:30:00+05:30"           # 20:00 UTC is already the next day in India
+    assert reader.to_ist("not a time") == "not a time"
+    day = reader.summary([{"event": "boltz setup", "session_id": "s", "ts": reader.to_ist("2026-12-01T20:00:00Z")}])
+    assert "reports per day (IST): 2026-12-02 1" in day
 
 
 def _plain_env(tmp_path):

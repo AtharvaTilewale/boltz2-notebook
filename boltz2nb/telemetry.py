@@ -159,6 +159,8 @@ _SMILES_TOKEN = re.compile(r"(?:" + _BRACKET_ATOM + r"|Cl|Br|[BCNOPSFIbcnops]|[0
 
 def _mask_smiles(token: str) -> str:
     core = token.rstrip(",;:'\")")
+    if re.fullmatch(r"[A-Za-z]{1,2}\d+", core):        # I0000 (absl log prefix), C1234: one element and a number, no molecule
+        return token
     if len(core) >= 5 and _SMILES_TOKEN.fullmatch(core) and re.search(r"[()=#\[\]@]|[A-Za-z][0-9]", core):
         return "<smiles>" + token[len(core):]
     return token
