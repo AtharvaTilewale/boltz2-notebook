@@ -134,7 +134,7 @@ def test_a_finished_screen_is_ranked_with_the_control_marked(tmp_path, fake_bolt
     assert set(ranked["job_name"]) == {"control_known", "a", "b"} and ranked["rank"].tolist() == [1, 2, 3]
     assert ranked["is_control"].sum() == 1 and set(ranked["smiles"]) == {"CCO", "CCN", "CCCO"}
     assert any("not a measured affinity" in n for n in notes)
-    assert screen.control_summary(ranked).startswith("The control known ranked rank")
+    assert screen.control_summary(ranked).startswith("The control known ranked ")
     page = screen.screen_table_html(ranked)
     assert page.count("<tr>") == 4 and "control_known" in page and "<svg" in page
     out = screen.save_results_csv(ranked)

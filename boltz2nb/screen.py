@@ -316,10 +316,10 @@ def control_summary(ranked: pd.DataFrame) -> str:
         return ""
     r = ctrl.iloc[0]
     name = str(r["job_name"])[len(CONTROL_PREFIX):]
-    where = f"rank {int(r['rank'])} of {len(ranked)}"
+    where = f"{int(r['rank'])} of {len(ranked)}"
     if pd.notna(r.get("percentile_in_target")) and len(ranked) > 1:
         where += f" ({int(r['percentile_in_target'])}th percentile)"
-    verdict = ("ranked in the top third, as a known binder should" if r["rank"] <= max(1, round(len(ranked) / 3)) else
+    verdict = ("landed in the top third, as a known binder should" if r["rank"] <= max(1, round(len(ranked) / 3)) else
                "did not rank near the top: the ranking of the other molecules is less trustworthy for this target")
     return f"The control {name} ranked {where} and {verdict}."
 
