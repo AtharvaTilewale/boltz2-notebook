@@ -121,11 +121,13 @@ def test_multi_ligand_affinity_warning():
 
 
 def test_simple_spec_and_summary():
-    doc = build_yaml(simple_spec(["MKTAYIAK", "MKTAYIAK"], ligand_smiles="c1ccccc1O", affinity=True, msa="empty", dna=["ACGT"]))
+    doc = build_yaml(simple_spec(["MKTAYIAK", "MKTAYIAK"], ligand_smiles="c1ccccc1O", msa="empty", dna=["ACGT"]))
     ids = [list(s.values())[0]["id"][0] for s in doc["sequences"]]
     assert ids == ["A", "B", "C", "D"] and "dna" in doc["sequences"][2]
     s = spec_summary(doc)
-    assert s["entities"] == {"protein": 2, "dna": 1, "ligand": 1} and s["has_affinity"] and s["single_sequence_chains"] == 2
+    assert s["entities"] == {"protein": 2, "dna": 1, "ligand": 1} and not s["has_affinity"] and s["single_sequence_chains"] == 2
+    with_affinity = spec_summary(build_yaml(simple_spec(["MKTAYIAK", "MKTAYIAK"], ligand_smiles="c1ccccc1O", affinity=True, msa="empty")))
+    assert with_affinity["has_affinity"]
     assert yaml_has_explicit_msa(dump_yaml(doc))
 
 

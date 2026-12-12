@@ -52,13 +52,34 @@ def test_the_builder_refuses_and_warns_like_the_engine_would():
     assert pop_warnings(doc_for("CC(=O)Oc1ccccc1C(=O)O")) == []
 
 
-def test_dna_rna_or_no_protein_is_a_warning_not_an_error():
-    doc = doc_for("CCO", dna=["ACGTACGT"])
-    assert any("DNA or RNA" in w for w in pop_warnings(doc))
-    only_rna = build_yaml({"sequences": [{"type": "rna", "data": {"id": ["A"], "sequence": "ACGUACGU"}},
-                                         {"type": "ligand", "data": {"id": ["B"], "smiles": "CCO"}}],
-                           "properties": {"affinity_binder": "B"}})
-    assert any("DNA or RNA" in w for w in pop_warnings(only_rna))
+def test_affinity_is_refused_with_dna_or_rna_and_for_a_binder_that_is_not_a_ligand():
+    with pytest.raises(SpecError, match="not for DNA or RNA"):
+        doc_for("CCO", dna=["ACGTACGT"])
+    with pytest.raises(SpecError, match="not for DNA or RNA"):
+        build_yaml({"sequences": [{"type": "rna", "data": {"id": ["A"], "sequence": "ACGUACGU"}},
+                                  {"type": "ligand", "data": {"id": ["B"], "smiles": "CCO"}}],
+                    "properties": {"affinity_binder": "B"}})
+    errors, _ = affinity_issues({"sequences": [{"protein": {"id": ["A"], "sequence": SEQ}},
+                                               {"ligand": {"id": ["B"], "smiles": "CCO"}}],
+                                 "properties": [{"affinity": {"binder": "A"}}]})
+    assert errors and "small-molecule ligand" in errors[0]
+    build_yaml(simple_spec(SEQ, dna=["ACGTACGT"], msa="empty"))                # the structure of a protein-DNA job is still fine
+
+
+def test_a_protein_free_affinity_job_is_only_a_warning():
+    doc = build_yaml({"sequences": [{"type": "ligand", "data": {"id": ["B"], "smiles": "CCO"}}], "properties": {"affinity_binder": "B"}})
+    assert any("no protein chain" in w for w in pop_warnings(doc))
+
+
+def test_batch_switches_an_implied_affinity_off_for_dna_or_rna_jobs_but_refuses_an_explicit_one(tmp_path):
+    csv = tmp_path / "in.csv"
+    pd.DataFrame([{"job_name": "implied", "protein_sequence": SEQ, "dna_sequence": "ACGTACGT", "ligand_smiles": "CCO", "binder": "C"},
+                  {"job_name": "asked", "protein_sequence": SEQ, "dna_sequence": "ACGTACGT", "ligand_smiles": "CCO", "binder": "C",
+                   "affinity": "true"}]).to_csv(csv, index=False)
+    df = pd.read_csv(batch.build_manifest_from_csv(str(csv)), dtype=str).fillna("").set_index("job_name")
+    assert df.loc["implied", "validation"] == "" and "properties" not in Path(df.loc["implied", "yaml_path"]).read_text()
+    assert "not for DNA or RNA" in df.loc["implied", "build_warnings"]
+    assert "not for DNA or RNA" in df.loc["asked", "validation"]
 
 
 def test_batch_drops_an_implied_affinity_for_a_ligand_boltz_refuses_but_not_an_explicit_one(tmp_path):

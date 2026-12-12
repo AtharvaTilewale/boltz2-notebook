@@ -28,7 +28,7 @@
 - Batch notebook and the input form: the experimental method Boltz-2 is conditioned on (`method`) and its molecular-weight
   correction of the affinity value (`affinity_mw_correction`).
 - Notes under every ranking on how far to trust it: what the binding probability is, mixed targets, a single run per job, and
-  affinity models that disagree. DNA or RNA in an affinity job, or no protein chain, gives a warning.
+  affinity models that disagree. Affinity is refused for DNA or RNA, or when the binder is not a small-molecule ligand (an implied affinity is dropped and the structure still predicted); no protein chain gives a warning.
 - A new notebook, `screen/Boltz2_Ligand_Screen.ipynb`, and guide: rank many small molecules against one protein target, with
   checked and drawn molecules, a known binder as a control, replicates and a ranking table with structures.
 

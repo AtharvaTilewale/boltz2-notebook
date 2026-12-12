@@ -4,8 +4,9 @@ Limits are Boltz's own (boltz/data/parse/schema.py): a ligand with more than 128
 (the largest ligand in training) gets a warning that the value may be inaccurate. Boltz only says so after the MSA step, so a screen
 of many ligands would find out one failed job at a time; here the same limits are applied when the job list is built.
 
-The module was trained on protein-small-molecule complexes. With a DNA or RNA chain in the complex, or no protein at all, the value
-has no meaning, so that is reported as a warning (it is not an error: Boltz still runs it).
+The module was trained on protein-small-molecule complexes and only scores a small-molecule ligand. So an affinity request is refused
+when the binder is not a ligand, and when the complex holds DNA or RNA; with no protein chain at all the value is not reliable,
+which is reported as a warning.
 """
 from __future__ import annotations
 
@@ -57,6 +58,10 @@ def affinity_issues(doc: dict[str, Any]) -> tuple[list[str], list[str]]:
     warnings: list[str] = []
     entities = _entities(doc)
     for binder in binders:
+        kinds_of_binder = {etype for etype, body in entities if binder in _ids(body)}
+        if kinds_of_binder and "ligand" not in kinds_of_binder:
+            errors.append(f"Affinity can only be computed for a small-molecule ligand, but {binder} is a "
+                          f"{'/'.join(sorted(kinds_of_binder))} chain.")
         for etype, body in entities:
             if etype != "ligand" or binder not in _ids(body):
                 continue
@@ -72,7 +77,8 @@ def affinity_issues(doc: dict[str, Any]) -> tuple[list[str], list[str]]:
                                 f"{TRAINED_MAX_HEAVY_ATOMS}, so its value may be inaccurate.")
     kinds = {etype for etype, _ in entities}
     if kinds & {"dna", "rna"}:
-        warnings.append("Affinity was trained on protein-ligand complexes; with DNA or RNA in the complex its value is not reliable.")
+        errors.append("Affinity is only available for a small-molecule ligand bound to a protein, not for DNA or RNA: remove the "
+                      "DNA/RNA chains or turn affinity off for this job (the structure can still be predicted).")
     elif "protein" not in kinds:
         warnings.append("Affinity was trained on a small molecule bound to a protein; there is no protein chain here, so its value is not reliable.")
     return errors, warnings

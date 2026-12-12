@@ -188,7 +188,11 @@ def build_yaml_and_warnings_from_row(row: dict[str, Any]) -> tuple[dict[str, Any
         # affinity was only implied by the binder column: for a ligand Boltz refuses, keep the structure and drop the affinity
         from .affinity import MAX_HEAVY_ATOMS, heavy_atom_count
         n_heavy = heavy_atom_count(smiles)
-        if n_heavy is not None and n_heavy > MAX_HEAVY_ATOMS:
+        if dna or rna:
+            affinity = False
+            notes.append("Affinity was switched off: it is only available for a small-molecule ligand bound to a protein, not for "
+                         "DNA or RNA. The structure is still predicted.")
+        elif n_heavy is not None and n_heavy > MAX_HEAVY_ATOMS:
             affinity = False
             notes.append(f"Affinity was switched off: the ligand has {n_heavy} heavy atoms and Boltz-2 affinity supports at most "
                          f"{MAX_HEAVY_ATOMS}. The structure is still predicted.")
