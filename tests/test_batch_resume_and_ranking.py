@@ -136,6 +136,41 @@ def test_a_finished_job_survives_loading_the_same_input_again_but_not_a_changed_
     assert manifest_of(m)["status"].tolist() == ["COMPLETED", "PENDING"]
 
 
+def test_a_changed_seed_does_not_keep_the_result_of_the_old_seed(tmp_path, fake_boltz):
+    csv = write_csv(tmp_path / "k.csv", [{"job_name": "a", "protein_sequence": SEQ, "seed": "1"}])
+    m = batch.build_manifest_auto(csv)
+    batch.run_manifest(str(m), batch.batch_run_params("fast"), verbose=False)
+    assert manifest_of(batch.build_manifest_auto(csv))["status"].tolist() == ["COMPLETED"]        # same seed: kept
+    write_csv(tmp_path / "k.csv", [{"job_name": "a", "protein_sequence": SEQ, "seed": "2"}])        # same YAML, other seed
+    out = batch.WORK_ROOT / "jobs" / "job_a" / "output"
+    assert out.exists()                                                                         # the old seed's prediction is still there ...
+    df = manifest_of(batch.build_manifest_auto(csv))
+    assert df["status"].tolist() == ["PENDING"] and df["seed"].astype(str).tolist() == ["2"]
+    assert not out.exists()                                                                     # ... and is cleared: Boltz would reuse it without --override
+
+
+def test_a_changed_protein_does_not_leave_the_old_prediction_to_be_reused(tmp_path, fake_boltz):
+    csv = write_csv(tmp_path / "k.csv", [{"job_name": "a", "protein_sequence": SEQ}])
+    batch.run_manifest(str(batch.build_manifest_auto(csv)), batch.batch_run_params("fast"), verbose=False)
+    out = batch.WORK_ROOT / "jobs" / "job_a" / "output"
+    assert out.exists()
+    write_csv(tmp_path / "k.csv", [{"job_name": "a", "protein_sequence": SEQ[:16]}])
+    batch.build_manifest_auto(csv)
+    assert not out.exists()
+
+
+def test_a_seed_that_is_not_a_whole_number_is_refused_not_rounded(tmp_path):
+    rows = [{"job_name": "frac", "protein_sequence": SEQ, "seed": "1.5"},
+            {"job_name": "text", "protein_sequence": SEQ, "seed": "abc"},
+            {"job_name": "float_ok", "protein_sequence": SEQ, "seed": "5.0"}]       # a CSV column with gaps is read as floats
+    for n in (1, 3):
+        df = manifest_of(batch.build_manifest_from_csv(str(write_csv(tmp_path / f"f{n}.csv", rows)), manifest_name=f"m{n}", replicates=n))
+        assert "not a whole number" in df.loc["frac", "validation"] and "not a whole number" in df.loc["text", "validation"]
+        assert df["validation"].fillna("").loc["float_ok"] == ""
+    assert list(df.index) == ["frac", "text", "float_ok", "float_ok_seed6", "float_ok_seed7"]      # the bad ones are not repeated
+    assert df["seed"].astype(str).loc["float_ok_seed7"] == "7"
+
+
 def test_finished_jobs_made_with_other_settings_are_reported_and_can_be_run_again(tmp_path, fake_boltz, capsys):
     m = batch.build_manifest_auto(write_csv(tmp_path / "k.csv", [{"job_name": "a", "protein_sequence": SEQ}]))
     batch.run_manifest(str(m), batch.batch_run_params("fast"), verbose=False)

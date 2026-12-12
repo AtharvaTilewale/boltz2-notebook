@@ -286,9 +286,15 @@ def create_job_record(job_name: str, yaml_path: str, source: str, extra: dict[st
            "status": "PENDING", "created_at": now_iso(), "validation": ""}
     rec.update(extra or {})
     old = read_json(job_dir / "status.json", default=None)
-    if (isinstance(old, dict) and old.get("status") == "COMPLETED" and not rec.get("validation")
-            and rec.get("yaml_sha1") and old.get("yaml_sha1") == rec["yaml_sha1"]):
-        # the same job built from the same input already has its result (restored from Drive, or Step 2 run again): keep it
+    same = (isinstance(old, dict) and old.get("status") == "COMPLETED" and not rec.get("validation")
+            and rec.get("yaml_sha1") and old.get("yaml_sha1") == rec["yaml_sha1"]
+            and str(old.get("seed", "") or "") == str(rec.get("seed", "") or ""))
+    if not same:
+        # what is left in the output folder belongs to another input or seed, and Boltz reuses an existing prediction unless told to override
+        shutil.rmtree(rec["output_dir"], ignore_errors=True)
+    if same:
+        # the same job built from the same input and seed already has its result (restored from Drive, or Step 2 run again): keep it;
+        # the seed is not part of the YAML, so a changed seed must not keep the result of the old one
         paths = ("yaml_path", "job_dir", "output_dir", "stdout_log", "stderr_log", "status_file")
         keep = {k: v for k, v in (extra or {}).items() if k not in ("status", "validation")}
         rec = {**old, **{k: rec[k] for k in paths}, **keep}
@@ -303,28 +309,41 @@ def target_key(doc: dict[str, Any] | None) -> str:
     return hashlib.sha1("|".join(parts).encode()).hexdigest()[:8] if parts else ""
 
 
-def _clean_seed(raw: Any) -> str:
+def _seed_value(raw: Any) -> int | None:
+    """The whole number in a seed cell (None when it is empty); text and fractions such as 1.5 are errors, never rounded."""
     s = "" if raw is None else str(raw).strip()
     if not s or s.lower() == "nan":
-        return ""
+        return None
     try:
-        value = int(float(s))
+        number = float(s)
     except ValueError:
         raise SpecError(f"seed '{s}' is not a whole number.") from None
+    if number != number or number in (float("inf"), float("-inf")) or number != int(number):
+        raise SpecError(f"seed '{s}' is not a whole number.")
+    return int(number)
+
+
+def _clean_seed(raw: Any) -> str:
+    value = _seed_value(raw)
+    if value is None:
+        return ""
     if not 0 <= value <= 2**32 - 1:
         raise SpecError(f"seed {value} is outside 0 to 4294967295.")
     return str(value)
 
 
 def _with_replicates(rows: list[dict[str, Any]], n: int) -> list[dict[str, Any]]:
-    """Every job n times with different seeds: the first keeps its name, the others are called <name>_seed<k>. They share ``replicate_of``."""
+    """Every job n times with different seeds: the first keeps its name, the others are called <name>_seed<k>. They share ``replicate_of``.
+
+    A job whose seed cannot be read is not repeated: it stays one job with its seed as written, so the check marks it invalid."""
     out: list[dict[str, Any]] = []
     for row in rows:
         base = slugify(row.get("job_name", ""))[:MAX_JOB_NAME - 12]
         try:
-            first = int(float(row.get("seed") or 0))
-        except (TypeError, ValueError):
-            first = 0
+            first = _seed_value(row.get("seed")) or 0
+        except SpecError:
+            out.append({**row, "job_name": base, "replicate_of": base})
+            continue
         for k in range(n):
             r = dict(row)
             r.update({"job_name": base if k == 0 else f"{base}_seed{first + k}", "seed": str(first + k), "replicate_of": base})
