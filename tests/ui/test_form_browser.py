@@ -453,6 +453,30 @@ def test_run_value_validation(driver, server):
     assert rp["diffusion_samples"] == 3 and rp["seed"] == 42
 
 
+def test_method_and_affinity_correction_are_saved_with_the_run_settings(driver, server):
+    open_form(driver, server)
+    fill_protein(driver)
+    goto_step(driver, 3)
+    q(driver, '[data-r="job_name"]').send_keys("ok")
+    method = Select(q(driver, '[data-r="method"]'))
+    assert method.first_selected_option.text == "Boltz default"
+    assert "Solution NMR" in [o.text for o in method.options] and "Molecular dynamics (MD)" in [o.text for o in method.options]
+    click(driver, '[data-r="affinity_mw_correction"]')
+    click(driver, '[data-act="next"]')
+    wait(driver, lambda d: q(d, '[data-f="saved"]').is_displayed(), 15)
+    rp = parse_run_params_text((server.base_dir / "run_params.txt").read_text())
+    assert rp["affinity_mw_correction"] is True and not rp.get("method")
+    open_form(driver, server)
+    fill_protein(driver)
+    goto_step(driver, 3)
+    q(driver, '[data-r="job_name"]').send_keys("ok")
+    Select(q(driver, '[data-r="method"]')).select_by_visible_text("Solution NMR")
+    click(driver, '[data-act="next"]')
+    wait(driver, lambda d: q(d, '[data-f="saved"]').is_displayed(), 15)
+    rp = parse_run_params_text((server.base_dir / "run_params.txt").read_text())
+    assert rp["method"] == "solution nmr" and not rp.get("affinity_mw_correction")
+
+
 # ------------------------------------------------------------------------------------------------ modes, theme
 def test_standard_mode(driver, server):
     open_form(driver, server, mode="standard")

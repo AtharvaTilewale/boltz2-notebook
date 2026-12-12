@@ -48,6 +48,10 @@ def build_boltz_cmd(yaml_path: Path | str, out_dir: Path | str, params: dict[str
         cmd += ["--accelerator", str(p["accelerator"])]
     if p.get("num_workers") not in (None, ""):
         cmd += ["--num_workers", str(int(p["num_workers"]))]
+    if p.get("method") not in (None, ""):
+        cmd += ["--method", str(p["method"]).strip().lower()]
+    if p.get("affinity_mw_correction"):
+        cmd += ["--affinity_mw_correction"]
     if p.get("write_full_pae", True):
         cmd += ["--write_full_pae"]
     if p.get("use_potentials"):

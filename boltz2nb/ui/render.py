@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 
 from .. import __version__
-from ..run_params import DEFAULTS, PAIRING_STRATEGIES, PROFILES, RANGES
+from ..run_params import DEFAULTS, METHOD_CHOICES, PAIRING_STRATEGIES, PROFILES, RANGES
 from .icons import brand_mark, icon, sprite
 from .theme import resolve, theme_button, theme_js
 
@@ -39,6 +39,7 @@ def client_config(mode: str) -> dict:
         "profiles": PROFILES,
         "ranges": {k: list(v) for k, v in RANGES.items()},
         "pairing": list(PAIRING_STRATEGIES),
+        "methods": list(METHOD_CHOICES),
         "msaChoices": [32, 64, 128, 256, 512, 1024, 2048, 4096, 8192],
         "subsampleChoices": [4, 8, 16, 32, 64, 128, 256, 512, 1024],
     }

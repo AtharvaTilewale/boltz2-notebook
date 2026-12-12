@@ -34,8 +34,9 @@ report. No installation, no command line, no YAML to write. The same code also r
 | **Advanced** (default) | Everything: proteins, DNA/RNA, ligands, templates, constraints, covalent bonds, modified residues, custom MSA | ![Stable](https://img.shields.io/badge/Stable-Default-green) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AtharvaTilewale/boltz2-notebook/blob/main/Boltz2.ipynb) |
 | **Standard** | Proteins and small-molecule ligands, with a shorter form | ![Stable](https://img.shields.io/badge/Stable-Mature-green) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AtharvaTilewale/boltz2-notebook/blob/main/colab/v1/Boltz2_v1.0.0.ipynb) |
 | **Batch** | Screening many inputs from a CSV or FASTA file, with ranking | ![Experimental](https://img.shields.io/badge/Pre--release-Experimental-orange) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AtharvaTilewale/boltz2-notebook/blob/main/batch/Boltz2_Batch_v1_beta.ipynb) |
+| **Ligand screen** | One protein target, many small molecules, ranked by predicted binding, with a known binder as a control | ![Experimental](https://img.shields.io/badge/Pre--release-Experimental-orange) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AtharvaTilewale/boltz2-notebook/blob/main/screen/Boltz2_Ligand_Screen.ipynb) |
 
-Not sure? Start with **Advanced**: it does everything the Standard notebook does. The Batch notebook has its own [guide](batch/README.md).
+Not sure? Start with **Advanced**: it does everything the Standard notebook does. The Batch and Ligand screen notebooks have their own guides: [Batch](batch/README.md), [Ligand screen](screen/README.md).
 
 <details>
 <summary><b>Feature comparison</b></summary>
@@ -163,10 +164,18 @@ The package, its tests and the release process are described in [CONTRIBUTING.md
 
 </details>
 
+## What the predictions can and cannot tell you
+
+- A predicted structure is a model, not an experiment. Check the confidence scores and the PAE plot before interpreting an interface or a ligand pose.
+- Boltz-2 binding affinity is meant for small molecules (up to 128 heavy atoms; trained on molecules up to about 56) bound to a protein. It separates likely binders from non-binders better than it measures how tightly a molecule binds, and values from different targets are not comparable.
+- Predictions change with the random seed. Rank molecules of one target, run replicates for close calls, and include a known binder as a control. The [Batch](batch/README.md) and [Ligand screen](screen/README.md) notebooks do this for you.
+- Treat a ranking as a way to choose which molecules to test first, not as a replacement for the experiment.
+
 ## Documentation
 
 - [Use cases](https://atharvatilewale.github.io/boltz2-notebook/docs/use-cases.html) and [FAQ](https://atharvatilewale.github.io/boltz2-notebook/docs/faq.html) on the website
-- [Batch guide](batch/README.md): high-throughput screens from CSV or FASTA
+- [Batch guide](batch/README.md): high-throughput screens from CSV or FASTA, with replicates and progress saved to Drive
+- [Ligand screen guide](screen/README.md): rank many molecules against one target, and what that ranking can and cannot tell you
 - [Changelog](releases/CHANGELOG.md) and [version table](releases/version_table.md)
 - [Privacy](docs/PRIVACY.md) and, for maintainers, [receiving usage reports](docs/TELEMETRY.md)
 - [Contributing](CONTRIBUTING.md) and the [verification log](docs/VERIFICATION.md)

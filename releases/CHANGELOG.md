@@ -8,6 +8,11 @@
 - Batch notebook: after uploading a job file, its bare name was not found. Uploaded files are now used without typing a path, and a
   bare file name is looked up in the notebook folders.
 - Batch notebook: a second YAML ZIP in the same session also brought in the jobs of the first.
+- A ligand with more than 128 heavy atoms was accepted and Boltz-2 then stopped during affinity. It is now refused before the job
+  runs (or, in a CSV where the affinity was only implied by `binder`, the structure is kept and the affinity dropped), and ligands
+  above the 56 atoms the affinity module was trained on get a warning.
+- Ranking jobs of different proteins by one affinity value gave a misleading order. The ranking now says so and shows the rank and
+  percentile within each target.
 
 ### Added
 - A simpler Batch notebook: one input field (`upload`, `example` or `path`) that recognises CSV, FASTA and YAML ZIP files; no file
@@ -16,6 +21,16 @@
   of every step hidden behind its form. The batch guide (`batch/README.md`) was rewritten to match.
 - Batch jobs that share a protein sequence (for example a ligand screen against one target) ask the ColabFold MSA server once and
   reuse its MSA for the other jobs, instead of querying the server for every job.
+- Batch notebook: `REPLICATES` runs every job with different random seeds; the ranking shows the mean, the spread between runs and
+  treats close neighbours as tied. New CSV columns `cyclic` and `seed`.
+- Batch notebook: `KEEP_PROGRESS_ON_DRIVE` copies every finished job to Google Drive; after a disconnect the finished jobs come back
+  and only the rest runs. `RERUN_COMPLETED` runs finished jobs again, and a note says when finished jobs used other settings.
+- Batch notebook and the input form: the experimental method Boltz-2 is conditioned on (`method`) and its molecular-weight
+  correction of the affinity value (`affinity_mw_correction`).
+- Notes under every ranking on how far to trust it: what the binding probability is, mixed targets, a single run per job, and
+  affinity models that disagree. DNA or RNA in an affinity job, or no protein chain, gives a warning.
+- A new notebook, `screen/Boltz2_Ligand_Screen.ipynb`, and guide: rank many small molecules against one protein target, with
+  checked and drawn molecules, a known binder as a control, replicates and a ranking table with structures.
 
 ## v2.1.4
 

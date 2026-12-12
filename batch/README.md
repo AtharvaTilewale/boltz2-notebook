@@ -5,7 +5,7 @@ Run **many Boltz-2 predictions in one go** on a free Colab GPU: list your jobs i
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AtharvaTilewale/boltz2-notebook/blob/main/batch/Boltz2_Batch_v1_beta.ipynb)
 ![Experimental](https://img.shields.io/badge/Pre--release-Experimental-orange)
 
-For a single prediction, use the [main notebook](../README.md): it has a guided input form and a full report.
+For a single prediction, use the [main notebook](../README.md): it has a guided input form and a full report. To rank many molecules against one protein, the [Ligand screen notebook](../screen/README.md) takes just the target and a list of molecules.
 
 ## Quick start
 
@@ -41,6 +41,8 @@ dimer,MKTAYIAKQRQISF:MKTAYIAKQRQISF,,
 | `msa_mode` | `server` (ColabFold MSA, default; jobs with the same protein share one server MSA) or `none` (single sequence, faster but less accurate) | `none` |
 | `msa_path` | Your own `.a3m` alignment for the protein | `my_target.a3m` |
 | `template_file`, `template_chain_id` | A structure template (`.pdb` or `.cif`) and the chain to use | `parent.cif`, `A` |
+| `cyclic` | Make protein chains cyclic: `true` for every protein chain, or chain letters such as `B` | `true` |
+| `seed` | Random seed of this job (a whole number from 0 to 4294967295); it overrides the run's seed | `7` |
 | `notes` | Anything; kept in the job list | `series 2` |
 
 Files named in `msa_path` or `template_file` can be uploaded in Step 2 together with the CSV; a bare file name is enough.
@@ -59,6 +61,14 @@ MKTAYIAKQRQISF:SHFSRQLEERLGLIEV
 ### ZIP of YAML files
 
 One [Boltz YAML file](https://github.com/jwohlwend/boltz/blob/main/docs/prediction.md) per job, for everything the CSV can't express (constraints, modifications, several ligands). The file name is the job name.
+
+## Repeating jobs with different seeds (REPLICATES)
+
+Boltz-2 predictions change with the random seed, and so does the order of a ranking. Set `REPLICATES` in Step 2 to run every job that many times (1, 2, 3 or 5); the copies are called `name_seed1`, `name_seed2`, … and count from the job's own `seed`. Step 5 then shows one row per job: the **mean** of the metric, the **spread** between the runs (highest minus lowest) and `n_runs`. Two neighbouring jobs that differ by less than their spread are reported as tied. Replicates cost that many times the GPU time.
+
+## Progress on Google Drive
+
+A Colab session ends after about 90 minutes without activity (12 hours at most on the free plan) and its disk is wiped. Tick `KEEP_PROGRESS_ON_DRIVE` in Step 1 to copy every finished job to `MyDrive/<DRIVE_FOLDER>/workspace` as soon as it ends; the first time, Colab asks for Drive access. After a disconnect: run Step 1 with the same folder name (it brings the finished jobs back), run Step 2 with `INPUT = resume` (or load the same file again), run Step 3, then Step 4, which runs only what is left. A job that was running when the session ended runs again. Finished jobs made with other settings are kept; tick `RERUN_COMPLETED` in Step 4 to run them again. Boltz's preprocessing folders are not copied: they are large and not results.
 
 ## Run profiles
 
@@ -83,6 +93,14 @@ One [Boltz YAML file](https://github.com/jwohlwend/boltz/blob/main/docs/predicti
 
 `auto` uses the binding probability when any job has a ligand, else ipTM, else the confidence score. Use the binding probability to separate binders from decoys and the IC50 only to rank close analogues; the affinity module is trained on small molecules.
 
+### Reading the ranking
+
+- **Compare jobs of one target.** Affinity values are not comparable between different proteins. When the jobs have several targets, Step 5 adds `percentile_in_target` (100 = best of the jobs that share its protein) and says so.
+- **One run is a sample.** Use `REPLICATES` and read the spread before trusting a close order.
+- **Ensemble disagreement.** When the two affinity models differ by 10-fold or more, the value is flagged as uncertain.
+- **Limits of the affinity module.** Boltz-2 affinity is for small-molecule ligands (up to 128 heavy atoms; it was trained on molecules up to about 56) bound to a protein. A larger ligand stops Boltz, so the notebook refuses it in Step 2 (or, when the affinity was only implied by `binder`, keeps the structure and drops the affinity). DNA or RNA in the job, or no protein chain, gives a warning in Step 3.
+- **Method and molecular-weight term.** Step 3 (Advanced) can tell Boltz which experiment the structure should resemble (`METHOD`) and switch on its optional molecular-weight correction of the affinity value (`AFFINITY_MW_CORRECTION`). Leave both unset unless you know you need them.
+
 ## Where the results are
 
 Everything is under `/content/boltz_batch` while the session runs; Step 8 packs it into one ZIP.
@@ -97,7 +115,7 @@ Everything is under `/content/boltz_batch` while the session runs; Step 8 packs 
 | `summaries/failure_diagnostics.csv` | Failed jobs with likely cause and fix (Step 7) |
 | `manifests/*.csv` | The job list and each job's state |
 
-**The workspace lives on the runtime's disk and is deleted when the Colab session ends.** Download the ZIP or tick `SAVE_TO_DRIVE` in Step 8 before closing. Within a session, completed jobs are skipped, so you can stop Step 4 and run it again to continue.
+**The workspace lives on the runtime's disk and is deleted when the Colab session ends**, unless you ticked `KEEP_PROGRESS_ON_DRIVE` (see above). Download the ZIP or tick `SAVE_TO_DRIVE` in Step 8 before closing. Completed jobs are skipped, so you can stop Step 4 and run it again to continue.
 
 ## When something goes wrong
 
@@ -117,13 +135,13 @@ Step 7 lists the failed jobs with the likely cause and a suggested fix; type a j
 batch/
 ├── Boltz2_Batch_v1_beta.ipynb   the notebook
 └── README.md                    this guide
-boltz2nb/batch.py                the engine (tested in tests/test_batch.py)
+boltz2nb/batch.py                the engine (tested in tests/test_batch.py and tests/test_batch_resume_and_ranking.py)
 scripts/batch_utils.py           compatibility shim for older copies of the notebook
 ```
 
 ## Version history
 
-- **Unreleased**: Rebuilt for ease of use: the run profile now applies (it was overwritten by the form values), one input field with upload, example and path, no file paths to type between steps, a result card with the 3-D structure for any job, the end of the log for failed jobs, Drive only when you ask for it; jobs that share a protein reuse one MSA from the server.
+- **Unreleased**: Replicates with different seeds (mean and spread in the ranking), progress saved to Google Drive and resumed in a new session, percentile within a target and notes on how far to trust a ranking, `cyclic` and `seed` columns, experimental method and molecular-weight options, affinity limits checked before a job runs. Rebuilt for ease of use: the run profile now applies (it was overwritten by the form values), one input field with upload, example and path, no file paths to type between steps, a result card with the 3-D structure for any job, the end of the log for failed jobs, Drive only when you ask for it; jobs that share a protein reuse one MSA from the server.
 - **v2.1.1**: Failure diagnosis no longer blames the MSA server for jobs that use `msa: empty`; inputs the engine skips are reported with its own message.
 - **v2.1.0**: Engine moved to `boltz2nb.batch` (tested); multi-chain, DNA/RNA and `affinity` CSV columns; ensemble metrics; `auto` ranking.
 - **v1.0.0-beta**: First batch notebook.
