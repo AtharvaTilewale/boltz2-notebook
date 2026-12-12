@@ -14,6 +14,9 @@
 - Ranking jobs of different proteins by one affinity value gave a misleading order. The ranking now says so and shows the rank and
   percentile within each target.
 
+- Batch: a seed such as `1.5` or `abc` was rounded or replaced by 0 when `REPLICATES` was used (and `1.5` was cut to `1` without it); it is now refused like any other bad input, and the job is not repeated.
+- Batch: after the `seed` of a job was changed in the CSV, the finished result of the old seed was kept and shown as the new seed's. The result is now kept only when both the job and its seed are unchanged.
+
 ### Added
 - A simpler Batch notebook: one input field (`upload`, `example` or `path`) that recognises CSV, FASTA and YAML ZIP files; no file
   paths to type between steps; settings shown in words before the run; a result card with the scores and the 3-D structure for the
