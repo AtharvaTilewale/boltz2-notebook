@@ -31,6 +31,12 @@
   affinity models that disagree. Affinity is refused for DNA or RNA, or when the binder is not a small-molecule ligand (an implied affinity is dropped and the structure still predicted); no protein chain gives a warning.
 - A new notebook, `screen/Boltz2_Ligand_Screen.ipynb`, and guide: rank many small molecules against one protein target, with
   checked and drawn molecules, a known binder as a control, replicates and a ranking table with structures.
+- `tools/build_batch_notebook.py` and `tools/build_screen_notebook.py` rebuild the Batch and Ligand screen notebooks.
+- The Ligand screen notebook is listed in the version table, the website, the FAQ and the contributor notes, and the feature table in the README has a column for it.
+
+### Changed
+- The Batch and Ligand screen notebooks fetch the current code (`NOTEBOOK_VERSION` defaults to `main`) until a release tag carries them; before, they fetched `v2.1.4`, which does not have their features. Step 1 also moves a copy of the code that is already in the runtime to the chosen version (it kept the old one).
+- The README no longer shows screenshots; the use-case guide describes the affinity rules for DNA/RNA and large ligands.
 
 ## v2.1.4
 
