@@ -301,26 +301,56 @@ def test_paramgen_notebook(runner):
 
 
 def test_batch_notebook_end_to_end(runner):
-    pytest.importorskip("ipywidgets", reason="the batch notebook's viewer step uses ipywidgets")
-    pytest.importorskip("py3Dmol", reason="the batch notebook's viewer step uses py3Dmol")
     nb = "batch/Boltz2_Batch_v1_beta.ipynb"
     c = runner.content
     fasta = runner.sandbox / "jobs.fasta"
     fasta.write_text(f">job_one\n{SEQ}\n>job_two\n{SEQ[:30]}:{SEQ[10:40]}\n>job_fail\nFAILME{SEQ}\n")
-    out = runner.run(nb, 1, {"MOUNT_DRIVE": True})
-    assert "Workspace ready" in out and (c / "boltz_batch" / "Batch_Utils.py").is_file()
-    out = runner.run(nb, 2, {"INPUT_MODE": "fasta", "FASTA_PATH": str(fasta), "UPLOAD_FILES": False})
-    manifests = list((c / "boltz_batch" / "manifests").glob("*.csv"))
-    assert manifests, out
-    out = runner.run(nb, 3)
+    out = runner.run(nb, 1)
+    assert "Batch workspace ready" in out and "All setup steps completed" in out, out[-1500:]
+    assert not runner.colab.mounts, "setup must not ask for Google Drive"
+    out = runner.run(nb, 2, {"INPUT": "path", "INPUT_PATH": str(fasta)})
+    assert "3 job(s) read from jobs.fasta" in out, out
+    for profile, expected in (("fast", (2, 50, 1, False)), ("scientific", (5, 200, 5, True))):      # the profile is what runs
+        runner.run(nb, 3, {"RUN_PROFILE": profile})
+        p = json.loads((c / "boltz_batch" / "run_params_batch.json").read_text())
+        assert (p["recycling_steps"], p["sampling_steps"], p["diffusion_samples"], p["use_potentials"]) == expected, (profile, p)
+    out = runner.run(nb, 3, {"RUN_PROFILE": "custom", "SAMPLING_STEPS": 20, "RECYCLING_STEPS": 1})
+    assert "1 recycling steps, 20 sampling steps" in out and "3 of 3 job(s) ready" in out, out
     out = runner.run(nb, 4)
     jobs = c / "boltz_batch" / "jobs"
     statuses = {p.parent.name: json.loads(p.read_text()).get("status") for p in jobs.rglob("status.json")}
-    assert statuses and set(statuses.values()) <= {"COMPLETED", "FAILED", "completed", "failed"}, (statuses, out[-2000:])
+    assert statuses == {"job_job_one": "COMPLETED", "job_job_two": "COMPLETED", "job_job_fail": "FAILED"}, (statuses, out[-2000:])
+    assert "2 completed, 1 failed" in out and "Step 7" in out, out
     out = runner.run(nb, 5)
-    assert list((c / "boltz_batch" / "summaries").glob("*.csv")), out
+    assert "Top 2 job(s) by" in out and list((c / "boltz_batch" / "summaries").glob("*.csv")), out
     out = runner.run(nb, 6)
+    assert "bz-res" in runner.last_html and ("ATOM" in runner.last_html or "data_" in runner.last_html), out
+    assert "Other completed jobs:" in out
+    runner.run(nb, 6, {"JOB_NAME": "job_fail"}, expect_error="Stop: 'job_fail' has status FAILED")
     out = runner.run(nb, 7)
+    assert "1 failed job(s)" in out and "job_fail" in runner.last_html + out, out
+    out = runner.run(nb, 7, {"JOB_NAME": "job_fail"})
+    assert "last lines of the log of job_fail" in out, out
     out = runner.run(nb, 8)
-    exports = list((c / "boltz_batch" / "exports").glob("*.zip"))
-    assert exports and runner.colab.downloads, out
+    exports = list((c / "boltz_batch" / "exports").glob("boltz2_batch_*.zip"))
+    assert exports and runner.colab.downloads == [str(exports[0])], out
+    assert not runner.colab.mounts
+
+
+def test_batch_notebook_upload_and_example(runner):
+    nb = "batch/Boltz2_Batch_v1_beta.ipynb"
+    runner.run(nb, 1)
+    runner.colab.uploads.update({"screen.csv": f"job_name,protein_sequence\na,{SEQ}\nb,{SEQ}\n".encode(), "tmpl.pdb": b"ATOM\n"})
+    out = runner.run(nb, 2, {"INPUT": "upload"})                               # no path to type after an upload
+    assert "2 job(s) read from screen.csv" in out and "Also uploaded: tmpl.pdb" in out, out
+    assert (runner.content / "boltz_batch" / "inputs" / "templates" / "tmpl.pdb").is_file()
+    out = runner.run(nb, 2, {"INPUT": "path", "INPUT_PATH": "screen.csv"})      # a bare file name is found where the upload went
+    assert "2 job(s) read from screen.csv" in out, out
+    out = runner.run(nb, 2, {"INPUT": "example"})
+    assert "3 job(s) read from example_batch.csv" in out, out
+    runner.run(nb, 2, {"INPUT": "path", "INPUT_PATH": "missing.csv"}, expect_error="Stop: Could not find 'missing.csv'")
+    runner.colab.uploads.clear()
+    runner.colab.uploads["notes.txt"] = b"hello"
+    runner.run(nb, 2, {"INPUT": "upload"}, expect_error="None of the uploaded files lists jobs")
+    runner.run(nb, 5)                                                          # nothing has run yet: a hint, not an error
+    runner.run(nb, 6, expect_error="No completed job yet")

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Batch notebook: the run profile had little effect. Step 3 overwrote it with its own recycling, sampling, sample and potentials fields,
+  so `fast` and `scientific` ran with the `balanced` values. Those fields now apply only to the new `custom` profile.
+- Batch notebook: after uploading a job file, its bare name was not found. Uploaded files are now used without typing a path, and a
+  bare file name is looked up in the notebook folders.
+- Batch notebook: a second YAML ZIP in the same session also brought in the jobs of the first.
+
+### Added
+- A simpler Batch notebook: one input field (`upload`, `example` or `path`) that recognises CSV, FASTA and YAML ZIP files; no file
+  paths to type between steps; settings shown in words before the run; a result card with the scores and the 3-D structure for the
+  best or any named job; the end of the log for a failed job; Drive only when a step asks for it (it was mounted by default); the code
+  of every step hidden behind its form. The batch guide (`batch/README.md`) was rewritten to match.
+- Batch jobs that share a protein sequence (for example a ligand screen against one target) ask the ColabFold MSA server once and
+  reuse its MSA for the other jobs, instead of querying the server for every job.
+
 ## v2.1.4
 
 The Cell 1 default tag is `v2.1.4`; `v2.1.3` stays available through the `NOTEBOOK_VERSION` field.

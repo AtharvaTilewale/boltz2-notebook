@@ -18,7 +18,7 @@ from typing import Any
 import pandas as pd
 import yaml
 
-from . import __version__
+from . import __version__, msa_cache
 from .analysis import load_job
 from .diagnostics import diagnose_failure
 from .paths import find_predictions_dir
@@ -117,9 +117,14 @@ def save_uploaded_file(name: str, content: bytes, category: str = "uploads") -> 
     return str(dest)
 
 
+def msa_cache_dir() -> Path:
+    """Where server MSAs are kept for reuse: BOLTZ2NB_MSA_CACHE when set (e.g. on Drive), else inside the batch workspace."""
+    return Path(os.environ.get("BOLTZ2NB_MSA_CACHE") or WORK_ROOT / "msa_cache")
+
+
 def default_run_params() -> dict[str, Any]:
     p = dict(DEFAULTS)
-    p.update({"skip_completed": True, "retry_failed": False, "continue_on_error": True})
+    p.update({"skip_completed": True, "retry_failed": False, "continue_on_error": True, "reuse_msas": True})
     return p
 
 
@@ -221,6 +226,8 @@ def build_manifest_from_yaml_dir(yaml_dir: str, manifest_name: str = "yaml_manif
 def extract_yaml_zip(zip_path: str) -> list[str]:
     ensure_workspace()
     dest = WORK_ROOT / "yaml_jobs"
+    for old in dest.glob("*.y*ml"):      # a second ZIP must not inherit the jobs of the first one
+        old.unlink()
     with zipfile.ZipFile(zip_path) as z:
         names = [n for n in z.namelist() if n.lower().endswith((".yaml", ".yml")) and not n.startswith("__MACOSX")]
         for n in names:
@@ -417,8 +424,13 @@ def run_single_job(job: dict[str, Any], run_params: dict[str, Any], on_line=None
     write_json(job_dir / "status.json", status)
     yaml_path = Path(job["yaml_path"])
     msa_mode = str(job.get("msa_mode", "server") or "server").lower()
-    use_server = (msa_mode != "none") and needs_msa_server(yaml_path.read_text())
     run_params = normalize_run_params(run_params)
+    cache = msa_cache_dir()
+    if msa_mode != "none" and run_params.get("reuse_msas", True):
+        # jobs that share a protein sequence (a ligand screen against one target) ask the MSA server once, not once per job
+        _applied, notes = msa_cache.apply_cache(yaml_path, cache)
+        status["msa_cache"] = notes[0] if notes else ""
+    use_server = (msa_mode != "none") and needs_msa_server(yaml_path.read_text())
     cmd = build_boltz_cmd(yaml_path, out_dir, run_params, use_msa_server=use_server)
     status["command"] = " ".join(cmd)
     write_json(job_dir / "status.json", status)
@@ -428,6 +440,11 @@ def run_single_job(job: dict[str, Any], run_params: dict[str, Any], on_line=None
     if res["return_code"] == 0:
         status["status"] = "COMPLETED"
         status.update(_collect_metrics(out_dir))
+        if use_server and run_params.get("reuse_msas", True):
+            try:
+                msa_cache.store(yaml_path, out_dir, cache)
+            except OSError:
+                pass                            # a cache that cannot be written only costs a server query next time
     else:
         status["status"] = "FAILED"
         status["diagnostic"] = diagnose_failure(Path(res["log_path"]).read_text(), return_code=res["return_code"])
@@ -564,3 +581,217 @@ def progress_table(manifest_path: str) -> pd.DataFrame:
 def manifest_overview(manifest_path: str) -> dict[str, Any]:
     df = update_manifest_status(manifest_path)
     return {"manifest": manifest_path, "jobs": len(df), **df["status"].value_counts().to_dict()}
+
+
+# ----------------------------------------------------------------- notebook helpers
+# Used by batch/Boltz2_Batch_v1_beta.ipynb so that its cells stay short: finding inputs, picking the run settings,
+# remembering the current job list between steps, and showing one job's result or log.
+INPUT_SUFFIXES = {".csv": "csv", ".fasta": "fasta", ".fa": "fasta", ".faa": "fasta", ".fas": "fasta", ".zip": "yaml_zip"}
+INPUT_HELP = "a .csv table, a .fasta file, a .zip of YAML files, or a folder of YAML files"
+
+
+def input_kind(path: Path | str) -> str:
+    """csv, fasta, yaml_zip or yaml_dir, from the file extension (or a folder)."""
+    p = Path(path)
+    if p.is_dir():
+        return "yaml_dir"
+    kind = INPUT_SUFFIXES.get(p.suffix.lower())
+    if not kind:
+        raise SpecError(f"Don't know how to read '{p.name}'. Use {INPUT_HELP}.")
+    return kind
+
+
+def _search_roots(extra: tuple[Path, ...] = ()) -> list[Path]:
+    roots = [Path.cwd(), WORK_ROOT / "inputs" / "tables", WORK_ROOT / "uploads", WORK_ROOT / "inputs", WORK_ROOT,
+             Path("/content"), *extra]
+    drive = Path(load_state().get("drive_dir") or "")
+    if str(drive) not in ("", ".") and drive.is_dir():
+        roots.append(drive)
+    out, seen = [], set()
+    for r in roots:
+        if str(r) not in seen and r.is_dir():
+            out.append(r)
+            seen.add(str(r))
+    return out
+
+
+def find_input(raw: str, extra_roots: tuple[Path, ...] = ()) -> Path:
+    """An input given as an absolute path, a path relative to the usual folders, or a bare file name anywhere under them."""
+    q = str(raw or "").strip()
+    if not q:
+        raise SpecError(f"No input given. Upload {INPUT_HELP}, or type its path.")
+    p = Path(q).expanduser()
+    if p.is_absolute():
+        if p.exists():
+            return p.resolve()
+        raise SpecError(f"'{q}' does not exist.")
+    roots = _search_roots(tuple(Path(r) for r in extra_roots))
+    for r in roots:
+        if (r / p).exists():
+            return (r / p).resolve()
+    for r in roots:
+        if r == Path("/content"):
+            continue                       # /content holds the whole workspace and Drive; its children are searched above
+        try:
+            hit = next((h for h in r.rglob(p.name) if h.exists()), None)
+        except OSError:
+            hit = None
+        if hit:
+            return hit.resolve()
+    raise SpecError(f"Could not find '{q}'. Upload it in this step, or give its full path (for a Drive file: /content/drive/MyDrive/...).")
+
+
+def pick_job_file(paths: list[str]) -> str:
+    """Of the files just uploaded, the one that lists the jobs (templates and MSA files can come with it)."""
+    jobs = [p for p in paths if Path(p).suffix.lower() in INPUT_SUFFIXES]
+    if not jobs:
+        raise SpecError(f"None of the uploaded files lists jobs. Upload {INPUT_HELP} (templates and .a3m files can come with it).")
+    if len(jobs) > 1:
+        raise SpecError("More than one job file was uploaded: " + ", ".join(Path(p).name for p in jobs) + ". Upload one at a time.")
+    return jobs[0]
+
+
+def build_manifest_auto(path: Path | str, manifest_name: str = "batch_manifest") -> Path:
+    """Build the job list from any supported input, choosing the reader from the file type."""
+    kind = input_kind(path)
+    if kind == "csv":
+        return build_manifest_from_csv(str(path), manifest_name=manifest_name)
+    if kind == "fasta":
+        return build_manifest_from_fasta(str(path), manifest_name=manifest_name)
+    if kind == "yaml_zip":
+        files = extract_yaml_zip(str(path))
+        if not files:
+            raise SpecError(f"No .yaml files inside {Path(path).name}.")
+        return build_manifest_from_yaml_dir(str(Path(files[0]).parent), manifest_name=manifest_name)
+    if not list(Path(path).glob("*.y*ml")):
+        raise SpecError(f"No .yaml files in the folder {path}.")
+    return build_manifest_from_yaml_dir(str(path), manifest_name=manifest_name)
+
+
+PROFILE_CHOICES = ("fast", "balanced", "scientific", "custom")
+
+
+def batch_run_params(profile: str, custom: dict[str, Any] | None = None, **extra: Any) -> dict[str, Any]:
+    """Run settings for the batch: the chosen profile as it is, or (profile 'custom') balanced with the user's own values.
+
+    Values in ``custom`` are used only for the custom profile, so picking 'fast' or 'scientific' really changes the run.
+    """
+    from .run_params import validate_run_params
+    key = (profile or "balanced").strip().lower()
+    if key not in PROFILE_CHOICES:
+        raise ValueError(f"Unknown profile '{profile}'. Choose from {', '.join(PROFILE_CHOICES)}.")
+    p = apply_run_profile("balanced", custom) if key == "custom" else apply_run_profile(key)
+    p.update(extra)
+    p = normalize_run_params(p)
+    problems = validate_run_params(p)
+    if problems:
+        raise ValueError("Invalid run settings:\n  - " + "\n  - ".join(problems))
+    return p
+
+
+def _state_path() -> Path:
+    return WORK_ROOT / "workspace_state.json"
+
+
+def load_state() -> dict[str, Any]:
+    st = read_json(_state_path(), default={})
+    return st if isinstance(st, dict) else {}
+
+
+def save_state(**values: Any) -> dict[str, Any]:
+    st = load_state()
+    st.update(values)
+    write_json(_state_path(), st)
+    return st
+
+
+def current_manifest() -> str:
+    """The job list built in Step 2 (remembered in workspace_state.json), else the newest one on disk."""
+    m = load_state().get("manifest")
+    if m and Path(m).is_file():
+        return str(m)
+    found = sorted((WORK_ROOT / "manifests").glob("*.csv"), key=lambda f: f.stat().st_mtime)
+    if not found:
+        raise SpecError("No job list yet. Run Step 2 first.")
+    return str(found[-1])
+
+
+def save_run_params(params: dict[str, Any]) -> Path:
+    path = WORK_ROOT / "run_params_batch.json"
+    write_json(path, params)
+    return path
+
+
+def load_run_params() -> dict[str, Any]:
+    p = read_json(WORK_ROOT / "run_params_batch.json", default=None)
+    if not p:
+        raise SpecError("No run settings yet. Run Step 3 first.")
+    return p
+
+
+def _job_row(manifest_path: str, job_name: str) -> dict[str, Any]:
+    df = pd.read_csv(manifest_path, dtype=str).fillna("")
+    hit = df[df["job_name"] == job_name]
+    if hit.empty:
+        names = ", ".join(df["job_name"].head(15))
+        raise SpecError(f"No job called '{job_name}'. Jobs: {names}{' ...' if len(df) > 15 else ''}")
+    return dict(hit.iloc[0])
+
+
+def log_tail(manifest_path: str, job_name: str, lines: int = 60) -> str:
+    """The end of a job's Boltz log, where the error is (progress-bar lines dropped)."""
+    row = _job_row(manifest_path, job_name)
+    log = Path(row.get("stdout_log") or Path(row["job_dir"]) / "boltz.log")
+    if not log.is_file():
+        return "[no log yet: the job has not run]"
+    text = log.read_text(errors="replace").replace("\r", "\n")
+    kept = [ln for ln in text.splitlines() if ln.strip() and not re.search(r"\d+%\|", ln)]
+    return "\n".join(kept[-lines:])
+
+
+def job_result_html(manifest_path: str, job_name: str = "", metric: str = "auto") -> tuple[str, str]:
+    """(job name, HTML result card with headline numbers and the 3-D structure) for one completed job.
+
+    With no job name, the best job by ``metric`` is shown.
+    """
+    from .analysis import summary_dict
+    from .report import structure_text
+    from .ui.results import render_result_card
+
+    summary = summarize_manifest(manifest_path)
+    done = summary[summary["status"] == "COMPLETED"]
+    if done.empty:
+        raise SpecError("No completed job yet. Run Step 4 first.")
+    if not job_name:
+        ranked = rank_results(summary, top_n=1, metric=metric)
+        job_name = str((ranked if len(ranked) else done).iloc[0]["job_name"])
+    row = _job_row(manifest_path, job_name)
+    st = read_json(Path(row["job_dir"]) / "status.json", default={})
+    if st.get("status") != "COMPLETED":
+        raise SpecError(f"'{job_name}' has status {st.get('status', 'PENDING')}; only completed jobs have a result. See Step 7 for failed jobs.")
+    pred = find_predictions_dir(Path(row["output_dir"]))
+    if not pred:
+        raise SpecError(f"No predictions folder for '{job_name}'.")
+    job = load_job(pred)
+    text, fmt = structure_text(job)
+    ctx = read_json(Path(row["job_dir"]) / "run_context.json", default=None)
+    html = render_result_card(summary_dict(job), text, ctx=ctx, runtime=st.get("runtime_sec"), next_hint=False,
+                              structure_format=fmt)
+    return job_name, html
+
+
+class Stop(Exception):
+    """A problem the user can fix: shown in the notebook as one red line, not a traceback."""
+
+    def _render_traceback_(self):
+        return ["\x1b[1;31m[✘] " + str(self) + "\x1b[0m"]
+
+
+UPLOAD_CATEGORIES = {".csv": "tables", ".fa": "tables", ".fasta": "tables", ".faa": "tables", ".fas": "tables",
+                     ".pdb": "templates", ".cif": "templates", ".mmcif": "templates", ".a3m": "msas",
+                     ".yaml": "yamls", ".yml": "yamls"}
+
+
+def upload_category(name: str) -> str:
+    """Folder for an uploaded file: job tables and FASTA, templates, MSAs, YAML jobs; anything else (a ZIP) goes to uploads/."""
+    return UPLOAD_CATEGORIES.get(Path(name).suffix.lower(), "uploads")
