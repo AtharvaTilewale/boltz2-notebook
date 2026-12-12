@@ -25,3 +25,11 @@ def test_batch_and_screen_notebooks_fetch_the_current_code():
     for rel in (BATCH, SCREEN):
         src = "\n".join("".join(c["source"]) for c in json.loads((ROOT / rel).read_text(encoding="utf-8"))["cells"])
         assert 'NOTEBOOK_VERSION = "main"' in src, f"{rel}: a release tag that lacks this notebook's code would break it"
+
+
+def test_setup_moves_an_existing_copy_of_the_code_to_the_chosen_version():
+    """A runtime that already holds the code of an older release must not keep it (the screen notebook would lack its module)."""
+    import json
+    for rel in (BATCH, SCREEN):
+        src = "\n".join("".join(c["source"]) for c in json.loads((ROOT / rel).read_text(encoding="utf-8"))["cells"])
+        assert 'elif os.path.isdir(REPO + "/.git")' in src and '"checkout", "--quiet", "--force", "FETCH_HEAD"' in src, rel

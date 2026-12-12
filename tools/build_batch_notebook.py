@@ -92,6 +92,12 @@ if not os.path.exists(REPO):
         print(f"[!] '{{NOTEBOOK_VERSION}}' is not a tag/branch of the repository; using 'main'.")
         if not _clone("main"):
             raise SystemExit("Could not download boltz2-notebook. Check the internet connection of the runtime.")
+elif os.path.isdir(REPO + "/.git"):      # a runtime that already has a copy (an earlier version, or an earlier run of this cell): move it to the chosen version
+    _git = lambda *a: subprocess.run(["git", "-C", REPO, *a], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    if _git("fetch", "--quiet", "--depth", "1", "origin", NOTEBOOK_VERSION) and _git("checkout", "--quiet", "--force", "FETCH_HEAD"):
+        print(f"[✔] Notebook code {{NOTEBOOK_VERSION}} ready.")
+    else:
+        print(f"[!] Could not switch the copy of the code already in this runtime to '{{NOTEBOOK_VERSION}}'; using it as it is.")
 
 %run /content/boltz2-notebook/scripts/v2/setup.py
 

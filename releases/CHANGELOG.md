@@ -35,7 +35,7 @@
 - The Ligand screen notebook is listed in the version table, the website, the FAQ and the contributor notes, and the feature table in the README has a column for it.
 
 ### Changed
-- The Batch and Ligand screen notebooks fetch the current code (`NOTEBOOK_VERSION` defaults to `main`) until a release tag carries them; before, they fetched `v2.1.4`, which does not have their features.
+- The Batch and Ligand screen notebooks fetch the current code (`NOTEBOOK_VERSION` defaults to `main`) until a release tag carries them; before, they fetched `v2.1.4`, which does not have their features. Step 1 also moves a copy of the code that is already in the runtime to the chosen version (it kept the old one).
 - The README no longer shows screenshots; the use-case guide describes the affinity rules for DNA/RNA and large ligands.
 
 ## v2.1.4
