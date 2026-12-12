@@ -28,6 +28,8 @@ DEFAULTS: dict[str, Any] = {
     "max_parallel_samples": 5,
     "num_workers": None,
     "accelerator": None,  # None -> Boltz default (gpu); "cpu" forces CPU
+    "method": None,       # experimental method Boltz-2 is conditioned on (--method); None leaves the choice to Boltz
+    "affinity_mw_correction": False,  # --affinity_mw_correction: Boltz's molecular-weight term in the affinity value
 }
 
 PROFILES: dict[str, dict[str, Any]] = {
@@ -49,6 +51,11 @@ RANGES = {
     "seed": (0, 2**32 - 1),          # numpy's limit; a larger seed stops Boltz before it starts
 }
 PAIRING_STRATEGIES = ("greedy", "complete")
+# Boltz-2 can be told which kind of experiment the structure should resemble (it saw X-ray, cryo-EM, NMR and MD structures in training).
+# The first group is offered in the notebooks; the second is also accepted by Boltz (boltz/data/const.py, method_types_ids).
+METHOD_CHOICES = ("x-ray diffraction", "electron microscopy", "solution nmr", "md", "solid-state nmr", "theoretical model", "other")
+METHODS_ACCEPTED = METHOD_CHOICES + ("neutron diffraction", "electron crystallography", "fiber diffraction", "powder diffraction",
+                                     "infrared spectroscopy", "fluorescence transfer", "epr", "solution scattering", "afdb")
 OUTPUT_FORMATS = ("pdb", "mmcif")
 ACCELERATORS = (None, "", "gpu", "cpu", "tpu")
 
@@ -141,6 +148,11 @@ def validate_run_params(params: dict[str, Any]) -> list[str]:
         problems.append(f"msa_pairing_strategy must be one of {PAIRING_STRATEGIES} (got {strat!r}).")
     if params.get("accelerator") not in ACCELERATORS:
         problems.append(f"accelerator must be one of gpu/cpu/tpu (got {params.get('accelerator')!r}).")
+    method = params.get("method")
+    if method not in (None, "") and str(method).strip().lower() not in METHODS_ACCEPTED:
+        problems.append(f"method must be one of {', '.join(METHOD_CHOICES)} (got {method!r}).")
+    if not isinstance(params.get("affinity_mw_correction", False), bool):
+        problems.append("affinity_mw_correction must be true or false.")
     fmt = params.get("output_format", "pdb")
     if fmt not in OUTPUT_FORMATS:
         problems.append(f"output_format must be one of {OUTPUT_FORMATS} (got {fmt!r}).")

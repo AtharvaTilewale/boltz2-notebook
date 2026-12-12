@@ -101,7 +101,7 @@ If this notebook helps your work, please cite:
 """
 
 
-CLOSING = list(NOTEBOOKS) + ["batch/Boltz2_Batch_v1_beta.ipynb"]      # the batch notebook keeps its own header; only the credits cell is shared
+CLOSING = list(NOTEBOOKS) + ["batch/Boltz2_Batch_v1_beta.ipynb", "screen/Boltz2_Ligand_Screen.ipynb"]      # these keep their own header; only the credits cell is shared
 
 
 def is_credits(cell) -> bool:

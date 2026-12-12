@@ -466,6 +466,12 @@ def build_yaml(payload: dict[str, Any]) -> dict[str, Any]:
             data.setdefault("_warnings", []).append(
                 "Boltz-2 affinity was trained on single-ligand complexes; results with several "
                 "ligand chains are less reliable.")
+        from .affinity import affinity_issues
+        errors, warnings = affinity_issues(data)
+        if errors:
+            raise SpecError(" ".join(errors))
+        if warnings:
+            data.setdefault("_warnings", []).extend(warnings)
     return data
 
 

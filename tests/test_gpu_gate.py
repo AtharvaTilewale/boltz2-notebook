@@ -10,7 +10,7 @@ import pytest
 from test_notebooks_offline import Runner  # tests/ is on sys.path; no package
 
 ROOT = Path(__file__).resolve().parents[1]
-NOTEBOOKS = ("Boltz2.ipynb", "colab/v2/Boltz2_V2.0.0.ipynb", "colab/v1/Boltz2_v1.0.0.ipynb", "batch/Boltz2_Batch_v1_beta.ipynb")
+NOTEBOOKS = ("Boltz2.ipynb", "colab/v2/Boltz2_V2.0.0.ipynb", "colab/v1/Boltz2_v1.0.0.ipynb", "batch/Boltz2_Batch_v1_beta.ipynb", "screen/Boltz2_Ligand_Screen.ipynb")
 CHECK_START = "# A GPU runtime is required. This is checked first; without a GPU the cell stops here and nothing below runs.\n"
 
 

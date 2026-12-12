@@ -169,6 +169,10 @@
               <div class="bz-field bz-col-4"><label class="bz-label" for="sd-@@UID@@">Random seed</label>
                 <input class="bz-input bz-num" id="sd-@@UID@@" data-r="seed" type="number" min="0" max="4294967295" step="1" placeholder="random">
                 <div class="bz-hint">Set a value to make runs repeatable.</div></div>
+              <div class="bz-field bz-col-4"><label class="bz-label" for="mt-@@UID@@">Experimental method</label>
+                <select class="bz-select" id="mt-@@UID@@" data-r="method"></select>
+                <div class="bz-hint">The kind of experiment the structure should resemble. Leave it on the Boltz default for ordinary predictions.</div></div>
+              <div class="bz-field bz-col-4"><label class="bz-switch"><input type="checkbox" data-r="affinity_mw_correction"><span><b>Molecular-weight correction</b><small>Boltz's optional molecular-weight term for the affinity value. Off by default, as in Boltz.</small></span></label></div>
             </div>
           </div>
         </div>

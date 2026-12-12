@@ -93,3 +93,18 @@ def test_capture_run_context(tmp_path):
     y = tmp_path / "j.yaml"; y.write_text("version: 1\n")
     ctx = capture_run_context({"job_name": "j"}, ["boltz", "predict"], y)
     assert ctx["input_yaml_sha1"] and ctx["boltz2nb_version"] and "cuda_available" in ctx
+
+
+def test_method_and_molecular_weight_correction_reach_the_command(tmp_path):
+    y = tmp_path / "j.yaml"
+    y.write_text("version: 1\nsequences:\n- protein: {id: A, sequence: MKT, msa: empty}\n")
+    plain = build_boltz_cmd(y, tmp_path / "o", dict(DEFAULTS))
+    assert "--method" not in plain and "--affinity_mw_correction" not in plain
+    cmd = build_boltz_cmd(y, tmp_path / "o", dict(DEFAULTS, method="X-ray diffraction", affinity_mw_correction=True))
+    assert cmd[cmd.index("--method") + 1] == "x-ray diffraction" and "--affinity_mw_correction" in cmd
+
+
+def test_method_and_correction_are_validated():
+    assert validate_run_params(dict(DEFAULTS, job_name="j", method="md", affinity_mw_correction=True)) == []
+    assert any("method must be one of" in p for p in validate_run_params(dict(DEFAULTS, job_name="j", method="crystal ball")))
+    assert any("affinity_mw_correction" in p for p in validate_run_params(dict(DEFAULTS, job_name="j", affinity_mw_correction="yes")))

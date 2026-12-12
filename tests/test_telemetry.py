@@ -182,7 +182,7 @@ def test_build_payload_rejects_anything_outside_the_allow_list():
 
 def test_job_started_has_counts_and_settings_but_never_sequences_ligands_or_modifications(opted_in):
     collector, keys = opted_in
-    doc = build_yaml(simple_spec([SEQ, SEQ[:10]], ligand_smiles=SMILES, dna=["ACGTACGT"], affinity=True))
+    doc = build_yaml(simple_spec([SEQ, SEQ[:10]], ligand_smiles=SMILES, dna=["ACGTACGT"]))
     doc["sequences"][0]["protein"]["modifications"] = [{"position": 4, "ccd": "SEP"}]
     doc["sequences"][0]["protein"]["id"] = ["A", "B"]                          # a homodimer: two chains share one entry
     from boltz2nb.run_params import DEFAULTS

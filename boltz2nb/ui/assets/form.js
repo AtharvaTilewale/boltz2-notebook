@@ -825,8 +825,9 @@ function initRun() {
   var fill = function (key, arr) { var el = R(key); el.innerHTML = arr.map(function (x) { return '<option value="' + x + '">' + fmtNum(x) + '</option>'; }).join(''); };
   fill('max_msa_seqs', CFG.msaChoices); fill('num_subsampled_msa', CFG.subsampleChoices);
   R('msa_pairing_strategy').innerHTML = CFG.pairing.map(function (x) { return '<option value="' + x + '">' + x + '</option>'; }).join('');
+  R('method').innerHTML = '<option value="">Boltz default</option>' + CFG.methods.map(function (x) { var label = {'md': 'Molecular dynamics (MD)', 'solution nmr': 'Solution NMR', 'solid-state nmr': 'Solid-state NMR'}[x] || x.replace(/^./, function (c) { return c.toUpperCase(); }); return '<option value="' + x + '">' + label + '</option>'; }).join('');
   var d = presetValues('balanced');
-  ['recycling_steps', 'sampling_steps', 'diffusion_samples', 'step_scale', 'max_msa_seqs', 'use_potentials', 'override', 'subsample_msa', 'num_subsampled_msa', 'msa_pairing_strategy'].forEach(function (k) { setRun(k, d[k]); });
+  ['recycling_steps', 'sampling_steps', 'diffusion_samples', 'step_scale', 'max_msa_seqs', 'use_potentials', 'override', 'subsample_msa', 'num_subsampled_msa', 'msa_pairing_strategy', 'method', 'affinity_mw_correction'].forEach(function (k) { setRun(k, d[k]); });
   setRun('seed', ''); setRun('job_name', '');
   renderPresets(); syncPreset();
   R('job_name').addEventListener('input', function () { this.value = this.value.replace(/\s+/g, '_'); });
@@ -872,6 +873,8 @@ function runParamsText() {
   L.push('num_subsampled_msa = ' + v.num_subsampled_msa);
   L.push('msa_pairing_strategy = "' + v.msa_pairing_strategy + '"');
   if (String(v.seed).trim() !== '') { L.push('seed = ' + Math.floor(Number(v.seed))); }
+  if (v.method) { L.push('method = "' + v.method + '"'); }
+  if (v.affinity_mw_correction) { L.push('affinity_mw_correction = true'); }
   return L.join('\n');
 }
 
