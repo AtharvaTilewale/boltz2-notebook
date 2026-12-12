@@ -309,8 +309,8 @@
               <h3>Affinity mode constraints</h3>
               <ul class="usecase-list">
                 <li>Affinity selection supports one ligand chain only.</li>
-                <li>Intended for protein-small molecule systems.</li>
-                <li>RNA/DNA/co-factor targets may run but affinity output is unreliable.</li>
+                <li>Only for a small-molecule ligand bound to a protein: a job with DNA or RNA chains, or a binder that is not a ligand, is refused (the structure can still be predicted without affinity).</li>
+                <li>A ligand over 128 heavy atoms is refused; above 56 heavy atoms (the size the affinity module was trained on) gives a warning.</li>
               </ul>
             </article>
 

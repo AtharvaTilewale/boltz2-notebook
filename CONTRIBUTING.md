@@ -9,8 +9,9 @@ scripts/v1, v2/    thin shims + launchers for the standard / advanced input buil
 boltz2nb/ui/       the interface: design-system CSS, form HTML/JS (assets/), renderers, Python callbacks, live panel, result card, figures.py (the plots)
 scripts/batch_utils.py   compatibility shim over boltz2nb.batch
 Boltz2.ipynb      the default notebook: Advanced V2.0.0, a byte-for-byte copy of colab/v2/Boltz2_V2.0.0.ipynb (never edit it by hand)
-colab/, batch/, notebooks/   the other notebooks (thin shells); colab/v2/Boltz2_V2.0.0_beta.ipynb is only a pointer to the renamed V2 notebook
+colab/, batch/, screen/, notebooks/   the other notebooks (thin shells); colab/v2/Boltz2_V2.0.0_beta.ipynb is only a pointer to the renamed V2 notebook
 tests/             pytest suite; engine tests skip unless a Boltz cache is present
+tools/build_batch_notebook.py, tools/build_screen_notebook.py   rebuild the Batch and Ligand screen notebooks (edit these, not the .ipynb; the screen one copies its GPU checks and credits from the Batch notebook, so run the batch script first)
 tools/check_notebooks.py   compiles notebook cells and checks %run targets
 tools/build_notebook_headers.py   regenerates the first cell of the main notebooks and copies the V2 notebook over Boltz2.ipynb (`--check` in CI)
 tools/fetch_test_fonts.py  downloads Inter / JetBrains Mono for the browser tests
@@ -33,7 +34,7 @@ python tools/build_notebook_headers.py --check
 `Boltz2.ipynb` in the repository root is what the README, the website and the "Open in Colab" badge open. It is the Advanced V2.0.0 notebook and
 must stay identical to `colab/v2/Boltz2_V2.0.0.ipynb`. Edit the versioned file, then run `python tools/build_notebook_headers.py`: it regenerates the
 header cell of each main notebook and copies the V2 notebook over the root one. `--check` (CI) and `tests/test_default_notebook.py` fail when they differ.
-The Standard notebook (`colab/v1/Boltz2_v1.0.0.ipynb`) and V2 are stable; only the Batch notebook is still labelled beta / experimental.
+The Standard notebook (`colab/v1/Boltz2_v1.0.0.ipynb`) and V2 are stable; only the Batch and Ligand screen notebooks are still labelled beta / experimental. Their `NOTEBOOK_VERSION` default is `main` until a release tag carries their code; set it to the tag when you release.
 `tests/test_links.py` checks that every link into this repository or the site points at a file that exists; a renamed notebook keeps a pointer at its old path.
 
 ### Interface and browser tests

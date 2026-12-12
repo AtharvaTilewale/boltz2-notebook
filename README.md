@@ -41,29 +41,25 @@ Not sure? Start with **Advanced**: it does everything the Standard notebook does
 <details>
 <summary><b>Feature comparison</b></summary>
 
-| Feature | Advanced | Standard | Batch |
-|:--|:--:|:--:|:--:|
-| Proteins and multi-chain complexes | ✅ | ✅ | ✅ |
-| Small-molecule ligands (SMILES or CCD code) | ✅ | ✅ | ✅ |
-| Binding affinity | ✅ | ✅ | ✅ |
-| DNA and RNA | ✅ | – | ✅ |
-| Uploaded MSA (`.a3m`) | ✅ | ✅ | ✅ |
-| Structural templates | ✅ | – | ✅ |
-| Covalent bonds, pocket and contact constraints | ✅ | – | – |
-| Modified residues, cyclic peptides | ✅ | – | – |
-| Import chains and ligands from a PDB or mmCIF file | ✅ | ✅ | – |
-| Many jobs from a CSV or FASTA file, with ranking | – | – | ✅ |
-| 3-D viewer and HTML report per job | ✅ | ✅ | summary table |
+| Feature | Advanced | Standard | Batch | Ligand screen |
+|:--|:--:|:--:|:--:|:--:|
+| Proteins and multi-chain complexes | ✅ | ✅ | ✅ | one protein target |
+| Small-molecule ligands (SMILES or CCD code) | ✅ | ✅ | ✅ | ✅ |
+| Binding affinity | ✅ | ✅ | ✅ | ✅ |
+| DNA and RNA | ✅ | – | ✅ | – |
+| Uploaded MSA (`.a3m`) | ✅ | ✅ | ✅ | – |
+| Structural templates | ✅ | – | ✅ | – |
+| Covalent bonds, pocket and contact constraints | ✅ | – | – | – |
+| Modified residues, cyclic peptides | ✅ | – | ✅ (cyclic) | – |
+| Import chains and ligands from a PDB or mmCIF file | ✅ | ✅ | – | – |
+| Many jobs from a CSV or FASTA file, with ranking | – | – | ✅ | ✅ (molecule list) |
+| Replicates, and progress saved to Google Drive | – | – | ✅ | ✅ |
+| A known binder as a control | – | – | – | ✅ |
+| 3-D viewer and HTML report per job | ✅ | ✅ | summary table, 3-D for one job | ranking table with drawings, 3-D for one |
 
 </details>
 
 ## What you get
-
-| Input builder | Live run panel |
-|:--|:--|
-| ![Input builder with a protein, a ligand with its 2-D drawing, and the live summary](assets/ui/input-builder.png) | ![Run panel with phase tracker, timer and log, while running and after a failure](assets/ui/run-panel.png) |
-| **Result card** | **Run settings** |
-| ![Result card with confidence scores and the binding-affinity summary](assets/ui/result-card.png) | ![Quality presets and run settings](assets/ui/run-settings.png) |
 
 - **A guided form** that checks your input as you type: sequences, chain IDs, SMILES (with a 2-D drawing) and CCD codes, with a live summary and YAML preview.
 - **Confidence scores** that are easy to read: per-residue pLDDT, the predicted aligned error (PAE) with chain-to-chain blocks, ipTM and interface summaries.

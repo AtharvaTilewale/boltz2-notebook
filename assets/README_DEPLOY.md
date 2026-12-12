@@ -18,6 +18,7 @@ Upload the full folder contents and set `index.html` as the entry file.
 This website was generated from the repository archive structure and content, including:
 - root `README.md`
 - `batch/README.md`
+- `screen/README.md`
 - notebook headings and metadata
 - `releases/CHANGELOG.md`
 - `releases/version_table.md`
