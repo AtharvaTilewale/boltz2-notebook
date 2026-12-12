@@ -142,8 +142,21 @@ def test_a_changed_seed_does_not_keep_the_result_of_the_old_seed(tmp_path, fake_
     batch.run_manifest(str(m), batch.batch_run_params("fast"), verbose=False)
     assert manifest_of(batch.build_manifest_auto(csv))["status"].tolist() == ["COMPLETED"]        # same seed: kept
     write_csv(tmp_path / "k.csv", [{"job_name": "a", "protein_sequence": SEQ, "seed": "2"}])        # same YAML, other seed
+    out = batch.WORK_ROOT / "jobs" / "job_a" / "output"
+    assert out.exists()                                                                         # the old seed's prediction is still there ...
     df = manifest_of(batch.build_manifest_auto(csv))
     assert df["status"].tolist() == ["PENDING"] and df["seed"].astype(str).tolist() == ["2"]
+    assert not out.exists()                                                                     # ... and is cleared: Boltz would reuse it without --override
+
+
+def test_a_changed_protein_does_not_leave_the_old_prediction_to_be_reused(tmp_path, fake_boltz):
+    csv = write_csv(tmp_path / "k.csv", [{"job_name": "a", "protein_sequence": SEQ}])
+    batch.run_manifest(str(batch.build_manifest_auto(csv)), batch.batch_run_params("fast"), verbose=False)
+    out = batch.WORK_ROOT / "jobs" / "job_a" / "output"
+    assert out.exists()
+    write_csv(tmp_path / "k.csv", [{"job_name": "a", "protein_sequence": SEQ[:16]}])
+    batch.build_manifest_auto(csv)
+    assert not out.exists()
 
 
 def test_a_seed_that_is_not_a_whole_number_is_refused_not_rounded(tmp_path):

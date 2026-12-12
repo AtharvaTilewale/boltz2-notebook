@@ -15,7 +15,7 @@
   percentile within each target.
 
 - Batch: a seed such as `1.5` or `abc` was rounded or replaced by 0 when `REPLICATES` was used (and `1.5` was cut to `1` without it); it is now refused like any other bad input, and the job is not repeated.
-- Batch: after the `seed` of a job was changed in the CSV, the finished result of the old seed was kept and shown as the new seed's. The result is now kept only when both the job and its seed are unchanged.
+- Batch: after the `seed` of a job was changed in the CSV, the finished result of the old seed was kept and shown as the new seed's. The result is now kept only when both the job and its seed are unchanged, and the old prediction files are cleared otherwise (Boltz reuses existing files unless told to override them; this applies when the protein or ligand of a job changed, too).
 
 ### Added
 - A simpler Batch notebook: one input field (`upload`, `example` or `path`) that recognises CSV, FASTA and YAML ZIP files; no file

@@ -286,9 +286,13 @@ def create_job_record(job_name: str, yaml_path: str, source: str, extra: dict[st
            "status": "PENDING", "created_at": now_iso(), "validation": ""}
     rec.update(extra or {})
     old = read_json(job_dir / "status.json", default=None)
-    if (isinstance(old, dict) and old.get("status") == "COMPLETED" and not rec.get("validation")
+    same = (isinstance(old, dict) and old.get("status") == "COMPLETED" and not rec.get("validation")
             and rec.get("yaml_sha1") and old.get("yaml_sha1") == rec["yaml_sha1"]
-            and str(old.get("seed", "") or "") == str(rec.get("seed", "") or "")):
+            and str(old.get("seed", "") or "") == str(rec.get("seed", "") or ""))
+    if not same:
+        # what is left in the output folder belongs to another input or seed, and Boltz reuses an existing prediction unless told to override
+        shutil.rmtree(rec["output_dir"], ignore_errors=True)
+    if same:
         # the same job built from the same input and seed already has its result (restored from Drive, or Step 2 run again): keep it;
         # the seed is not part of the YAML, so a changed seed must not keep the result of the old one
         paths = ("yaml_path", "job_dir", "output_dir", "stdout_log", "stderr_log", "status_file")
